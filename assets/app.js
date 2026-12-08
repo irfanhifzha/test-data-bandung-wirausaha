@@ -124,6 +124,10 @@
     return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
   }
 
+  function isNarrowScreen() {
+    return window.matchMedia('(max-width: 640px)').matches;
+  }
+
   function formatNumber(value) {
     var number = Number(value);
     if (!isFinite(number)) return String(value);
@@ -878,12 +882,13 @@
 
     sub.textContent = items.length + ' tahun \u00b7 ' + formatNumber(rows.length) + ' catatan';
 
-    var W = 720;
-    var H = 300;
+    var narrow = isNarrowScreen();
+    var W = narrow ? 380 : 720;
+    var H = narrow ? 250 : 300;
     var padL = 46;
-    var padR = 14;
-    var padT = 26;
-    var padB = 40;
+    var padR = narrow ? 10 : 14;
+    var padT = narrow ? 22 : 26;
+    var padB = narrow ? 34 : 40;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
     var max = Math.max.apply(null, items.map(function (item) { return item.value; }));
@@ -1224,12 +1229,13 @@
     if (filterYear()) note += ' \u00b7 semua tahun';
     sub.textContent = years.length + ' tahun \u00b7 ' + series.length + ' kategori \u00b7 ' + note;
 
-    var W = 960;
-    var H = 320;
-    var padL = 48;
-    var padR = 18;
-    var padT = 22;
-    var padB = 40;
+    var narrow = isNarrowScreen();
+    var W = narrow ? 400 : 960;
+    var H = narrow ? 270 : 320;
+    var padL = narrow ? 52 : 48;
+    var padR = narrow ? 12 : 18;
+    var padT = narrow ? 18 : 22;
+    var padB = narrow ? 32 : 40;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
 
@@ -2022,6 +2028,18 @@
     $('showAllKelurahan').addEventListener('click', function () {
       if (state.kecamatanCol !== -1) $('kecamatanFilter').value = '';
       applyFilter();
+    });
+
+    var lastNarrow = isNarrowScreen();
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        var narrow = isNarrowScreen();
+        if (narrow === lastNarrow) return;
+        lastNarrow = narrow;
+        if (state.rows.length) renderCharts();
+      }, 200);
     });
 
     $('firstPage').addEventListener('click', function () { goToPage(1); });

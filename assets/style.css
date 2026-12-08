@@ -366,6 +366,7 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  max-width: 100%;
   font: inherit;
   font-size: 0.76rem;
   color: var(--text);
@@ -374,6 +375,12 @@ button:focus-visible {
   border-radius: 999px;
   padding: 0.16rem 0.55rem;
   cursor: pointer;
+}
+
+.chip > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chip:hover:not(:disabled) {
@@ -437,6 +444,11 @@ button:focus-visible {
   height: auto;
   overflow: visible;
   font-family: inherit;
+}
+
+.chart-year,
+.chart-trend {
+  overflow: hidden;
 }
 
 .chart-grid {
@@ -978,9 +990,27 @@ td.empty {
   }
 }
 
+@media (max-width: 800px) {
+  .wilayah-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
   .wrap {
-    width: min(1240px, 100% - 1.5rem);
+    width: min(1240px, 100% - 1.25rem);
+  }
+
+  .topbar {
+    padding: 1.15rem 0;
+  }
+
+  .topbar-inner {
+    gap: 0.5rem;
+  }
+
+  .topbar-source {
+    font-size: 0.72rem;
   }
 
   #dataset {
@@ -991,25 +1021,151 @@ td.empty {
     width: 100%;
   }
 
-  .select-button {
+  .field .select-button {
     width: 100%;
   }
 
+  .controls {
+    gap: 0.7rem;
+    padding: 0.8rem;
+  }
+
   .summary {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .stat {
+    padding: 0.75rem 0.8rem;
+  }
+
+  .stat-value {
+    font-size: 1.25rem;
+  }
+
+  .dataset-info {
+    padding: 1.1rem 0 0.7rem;
+  }
+
+  .wilayah-card,
+  .map-card {
+    padding: 0.85rem;
+  }
+
+  .wilayah-grid {
+    gap: 0.85rem;
+  }
+
+  .chip {
+    max-width: 100%;
+    font-size: 0.73rem;
+  }
+
+  .chart-card {
+    padding: 0.8rem 0.8rem 0.9rem;
+  }
+
+  .chart-head {
+    align-items: flex-start;
+  }
+
+  .trend-picker {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .trend-picker .select-button {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 220px;
+  }
+
+  .trend-panel {
+    width: min(300px, calc(100vw - 2.5rem));
+  }
+
+  .chart-axis-x {
+    font-size: 12px;
+  }
+
+  .chart-bars {
+    max-height: 280px;
+  }
+
+  .hbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.45rem;
+  }
+
+  .hbar-track {
+    display: none;
+  }
+
+  .chart-legend {
+    gap: 0.2rem 0.7rem;
+    font-size: 0.73rem;
+  }
+
+  .table-toolbar {
+    padding: 0.65rem 0.8rem;
+  }
+
+  table {
+    font-size: 0.8rem;
+  }
+
+  tbody td {
+    padding: 0.45rem 0.6rem;
+    max-width: 16rem;
+  }
+
+  thead th .sort {
+    padding: 0.55rem 0.6rem;
+  }
+
+  .table-scroll {
+    max-height: 60vh;
   }
 
   .pager {
     flex-direction: column;
     align-items: flex-start;
+    padding: 0.7rem 0.8rem;
+  }
+
+  .pager-buttons {
+    width: 100%;
+  }
+
+  .pager-buttons .ghost {
+    flex: 1 1 auto;
+    text-align: center;
   }
 
   .map {
-    height: 340px;
+    height: 320px;
   }
 
   .map-legend {
     font-size: 0.66rem;
+  }
+
+  .site-footer {
+    padding: 1.1rem 0 2rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar-source {
+    display: none;
+  }
+
+  .map {
+    height: 300px;
   }
 }
 
