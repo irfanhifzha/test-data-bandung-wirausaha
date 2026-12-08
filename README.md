@@ -1,6 +1,6 @@
-# Data Wirausaha Kota Bandung
+# Dashboard Data Wirausaha Kota Bandung
 
-Penjelajah data (viewer) sederhana untuk berkas CSV Open Data Kota Bandung yang tersimpan di folder `docs/data`. Situs statis tanpa build step dan tanpa dependensi — cukup HTML, CSS, dan JavaScript.
+Dashboard statis untuk berkas CSV Open Data Kota Bandung yang tersimpan di folder `docs/data`. Tanpa build step dan tanpa dependensi — cukup HTML, CSS, dan JavaScript.
 
 ## Prasyarat
 
@@ -31,9 +31,9 @@ npx serve .
 .
 ├── index.html          # halaman viewer
 ├── assets/
-│   ├── app.js          # daftar dataset, fetch, filter, sort, pagination
+│   ├── app.js          # daftar dataset, gabungan data, kolom, filter, grafik, peta
 │   ├── csv.js          # parser CSV tanpa dependensi
-│   └── style.css       # tampilan (responsif, mode terang/gelap)
+│   └── style.css       # tampilan dashboard putih minimal dan responsif
 └── docs/
     └── data/
         ├── main/
@@ -46,12 +46,12 @@ npx serve .
 
 ## Fitur
 
-- Memilih dataset dari 26 kecamatan dan 3 data turunan.
-- Kartu ringkasan: jumlah baris, rentang tahun, jumlah kategori/jenis usaha, dan jumlah kelurahan.
+- Dataset **Semua kecamatan (gabungan)** yang menyatukan 26 berkas kecamatan (sekitar 24 ribu baris) dengan kolom seragam: kecamatan, kelurahan, nama pengusaha, jenis usaha, dan tahun. Tersedia juga tiap kecamatan terpisah serta 3 data turunan.
+- Pemilih kolom: buka menu **Kolom** untuk mencentang field yang ingin ditampilkan. Pilihan disimpan per dataset selama sesi, dengan preset **Semua** dan **Ringkas** (default menyembunyikan kolom kode, ID, dan kolom yang nilainya seragam).
+- Kartu ringkasan: jumlah baris, rentang tahun, jumlah kategori/jenis usaha, dan jumlah kelurahan (atau kecamatan pada data gabungan).
 - Grafik batang jumlah catatan per tahun dan 8 kategori terbanyak, keduanya mengikuti hasil pencarian.
 - Peta sebaran antarkecamatan (MapLibre GL JS + OpenFreeMap, tanpa API key) dengan gelembung berukuran sesuai jumlah catatan; klik gelembung untuk membuka tabel kecamatan tersebut.
 - Pencarian teks di seluruh kolom, termasuk kolom yang sedang disembunyikan.
-- Kolom yang nilainya sama di semua baris (mis. nama provinsi dan kabupaten) otomatis disembunyikan agar tabel lebih ringkas; centang "Tampilkan semua kolom" untuk melihatnya.
 - Kolom angka dirata-kanan dan judul kolom dapat diklik untuk mengurutkan.
 - Pilihan 25/50/100/250 baris per halaman, dengan navigasi halaman.
 - Tautan ke berkas CSV asli dan metadata PDF.
@@ -60,7 +60,7 @@ Grafik dan tabel bekerja sepenuhnya offline setelah halaman dimuat. Peta memerlu
 
 Titik kecamatan pada peta adalah perkiraan pusat kecamatan, bukan batas wilayah resmi.
 
-Header kolom dibaca langsung dari setiap CSV, sehingga perbedaan skema antar berkas (mis. `nama_pengusaha` vs `nama_pemilik`, atau kolom kelurahan yang tidak ada) tetap ditampilkan dengan benar.
+Header kolom dibaca langsung dari setiap CSV, sehingga perbedaan skema antar berkas (mis. `nama_pengusaha` vs `nama_pemilik`, atau kolom kelurahan yang tidak ada) tetap ditampilkan dengan benar. Pada dataset gabungan, perbedaan tersebut dinormalisasi ke lima kolom di atas.
 
 ## Menambah dataset baru
 
@@ -81,4 +81,6 @@ Daftar dataset memang ditulis manual karena browser tidak dapat membaca isi dire
 
 `app.js` mengambil CSV dengan `fetch`, mem-parse-nya lewat `parseCSV()` (mendukung tanda kutip, kutip ganda, CRLF, dan baris baru di dalam sel), lalu merender ringkasan, grafik SVG, tabel, filter, dan pagination di sisi klien. Seluruh data diproses di browser; tidak ada backend.
 
-Peta dimuat hanya saat diminta. `app.js` menyuntikkan pustaka MapLibre, mengambil 26 CSV kecamatan secara paralel, menghitung jumlah catatan per kecamatan, lalu menggambarnya sebagai gelembung di atas gaya peta OpenFreeMap (`liberty` atau `dark` mengikuti tema sistem).
+Dataset gabungan dimuat dengan mengambil 26 CSV kecamatan secara paralel, lalu setiap baris dipetakan ke kolom seragam. Hasilnya disimpan di cache agar peta dan perpindahan dataset tidak mengunduh ulang.
+
+Peta dimuat hanya saat diminta. `app.js` menyuntikkan pustaka MapLibre, memakai data kecamatan yang sudah di-cache (atau mengunduhnya bila perlu), menghitung jumlah catatan per kecamatan, lalu menggambarnya sebagai gelembung di atas gaya peta OpenFreeMap `liberty`.

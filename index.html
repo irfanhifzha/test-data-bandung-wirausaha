@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Wirausaha Kota Bandung</title>
-  <meta name="description" content="Penjelajah data wirausaha baru dan pelatihan kewirausahaan Kota Bandung dari berkas CSV, lengkap dengan grafik dan peta sebaran kecamatan.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Dashboard Wirausaha Baru Kota Bandung</title>
+  <meta name="description" content="Dashboard data wirausaha baru dan pelatihan kewirausahaan Kota Bandung: ringkasan, grafik, peta sebaran kecamatan, dan tabel data.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="wrap">
-      <p class="eyebrow">Open Data &middot; Kota Bandung</p>
-      <h1>Data Wirausaha Baru</h1>
-      <p class="lede">Jelajahi data wirausaha baru per kecamatan dan data pelatihan kewirausahaan Kota Bandung. Data dibaca langsung dari berkas CSV di folder <code>docs/data</code>.</p>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div>
+        <p class="eyebrow">Open Data &middot; Kota Bandung</p>
+        <h1>Dashboard Wirausaha Baru</h1>
+        <p class="lede">Ringkasan dan eksplorasi data wirausaha baru serta pelatihan kewirausahaan Kota Bandung.</p>
+      </div>
+      <p class="topbar-source">Sumber: berkas CSV Open Data Kota Bandung</p>
     </div>
   </header>
 
@@ -25,6 +29,22 @@
       <div class="field grow">
         <label for="search">Cari</label>
         <input id="search" type="search" placeholder="Cari pengusaha, jenis usaha, kelurahan&hellip;" autocomplete="off">
+      </div>
+      <div class="field">
+        <span class="field-label" id="columnLabel">Kolom</span>
+        <div class="dropdown" id="columnDropdown">
+          <button id="columnButton" type="button" class="select-button" aria-haspopup="true" aria-expanded="false" aria-labelledby="columnLabel">
+            <span>Pilih kolom</span>
+            <span id="columnCount" class="pill">0/0</span>
+          </button>
+          <div id="columnPanel" class="dropdown-panel" hidden>
+            <div class="dropdown-actions">
+              <button id="columnsAll" type="button" class="link-button">Semua</button>
+              <button id="columnsDefault" type="button" class="link-button">Ringkas</button>
+            </div>
+            <div id="columnList" class="column-list"></div>
+          </div>
+        </div>
       </div>
       <div class="field">
         <label for="perPage">Baris per halaman</label>
@@ -70,7 +90,7 @@
         </div>
         <button id="loadMapButton" class="primary" type="button">Muat peta</button>
       </div>
-      <p id="mapStatus" class="map-status">Peta memuat pustaka MapLibre dan 26 berkas CSV (sekitar 3 MB) saat tombol diklik.</p>
+      <p id="mapStatus" class="map-status">Peta memuat pustaka MapLibre dan data kecamatan saat tombol diklik.</p>
       <div id="mapWrap" class="map-wrap" hidden>
         <div id="map" class="map"></div>
         <div id="mapLegend" class="map-legend" aria-hidden="true"></div>
@@ -80,11 +100,8 @@
 
     <section class="card table-card">
       <div class="table-toolbar">
+        <h3 class="table-title">Data</h3>
         <p id="tableMeta" class="table-meta"></p>
-        <label class="toggle">
-          <input id="showAllColumns" type="checkbox">
-          Tampilkan semua kolom
-        </label>
       </div>
 
       <div id="status" class="status">Memuat data&hellip;</div>
@@ -110,7 +127,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>Sumber data: <a id="rawLink" href="#" download>berkas CSV</a> &middot; <a id="metaLink" href="#">metadata (PDF)</a></p>
+      <p id="sourceLine"></p>
       <p class="muted">Situs statis tanpa server. Peta memerlukan koneksi internet; grafik dan tabel tetap bekerja tanpa jaringan.</p>
     </div>
   </footer>
