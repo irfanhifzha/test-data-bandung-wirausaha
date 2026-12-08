@@ -741,6 +741,19 @@
     return counts;
   }
 
+  function groupCounts(rows, col) {
+    var groups = {};
+    if (col === -1) return groups;
+    rows.forEach(function (row) {
+      var value = normalize(row[col]);
+      if (!value) return;
+      var key = value.toLowerCase();
+      if (!groups[key]) groups[key] = { label: value, count: 0 };
+      groups[key].count++;
+    });
+    return groups;
+  }
+
   function renderWilayah() {
     var card = $('wilayahCard');
     var kecamatanCol = state.kecamatanCol;
@@ -790,6 +803,12 @@
     var subtitle = kecamatanNames.length + ' kecamatan \u00b7 ' + desaNames.length + ' kelurahan';
     if (selected) subtitle += ' \u00b7 kelurahan di Kecamatan ' + selected;
     $('wilayahSub').textContent = subtitle;
+  }
+
+  function updateFilterControls() {
+    var active = $('search').value.trim() || filterKecamatan() || filterYear();
+    $('clearFilters').hidden = !active;
+    $('showAllKelurahan').hidden = !filterKecamatan();
   }
 
   /* ---------- Charts ---------- */
@@ -944,30 +963,45 @@
     }
 
     var fieldName = prettyHeader(state.headers[col]);
-    var counts = countBy(rows, col);
-    var all = Object.keys(counts).map(function (key) {
-      return { label: key, value: counts[key] };
+    var groups = groupCounts(rows, col);
+    var all = Object.keys(groups).map(function (key) {
+      return { label: groups[key].label, value: groups[key].count };
     }).sort(function (a, b) {
       return b.value - a.value || a.label.localeCompare(b.label, 'id');
     });
 
     if (!all.length) {
-      title.textContent = fieldName + ' terbanyak';
+      title.textContent = fieldName;
       sub.textContent = '';
       clearChart(host, 'Tidak ada data untuk ditampilkan.');
       return;
     }
 
-    var top = all.slice(0, 8);
-    var max = top[0].value;
+    var total = 0;
+    rows.forEach(function (row) {
+      if (normalize(row[col])) total++;
+    });
 
-    title.textContent = fieldName + ' terbanyak';
-    sub.textContent = '8 teratas dari ' + formatNumber(all.length) + ' kategori';
+    var max = all[0].value;
+
+    title.textContent = fieldName;
+    sub.textContent = formatNumber(all.length) + ' kategori \u00b7 persentase dari ' +
+      formatNumber(total) + ' catatan \u00b7 gulir untuk melihat semua';
 
     host.textContent = '';
-    top.forEach(function (item) {
+    host.setAttribute('role', 'list');
+    host.setAttribute('aria-label', 'Daftar ' + fieldName + ' beserta persentasenya');
+    var fragment = document.createDocumentFragment();
+
+    all.forEach(function (item) {
+      var percentage = total ? (item.value / total) * 100 : 0;
+      var shareText = percentage > 0 && percentage < 0.1
+        ? '<0,1%'
+        : percentage.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+
       var row = document.createElement('div');
       row.className = 'hbar';
+      row.setAttribute('role', 'listitem');
 
       var label = document.createElement('span');
       label.className = 'hbar-label';
@@ -978,19 +1012,26 @@
       track.className = 'hbar-track';
       var fill = document.createElement('span');
       fill.className = 'hbar-fill';
-      fill.style.width = Math.max(2, (item.value / max) * 100) + '%';
+      fill.style.width = Math.max(1, (item.value / max) * 100) + '%';
       track.appendChild(fill);
 
       var value = document.createElement('span');
       value.className = 'hbar-value';
       value.textContent = formatNumber(item.value);
 
-      row.title = item.label + ': ' + formatNumber(item.value) + ' catatan';
+      var share = document.createElement('span');
+      share.className = 'hbar-share';
+      share.textContent = shareText;
+
+      row.title = item.label + ': ' + formatNumber(item.value) + ' catatan (' + shareText + ')';
       row.appendChild(label);
       row.appendChild(track);
       row.appendChild(value);
-      host.appendChild(row);
+      row.appendChild(share);
+      fragment.appendChild(row);
     });
+
+    host.appendChild(fragment);
   }
 
   function trendRows() {
@@ -1027,11 +1068,12 @@
     add('top', '5 teratas');
     add('total', 'Semua (total)');
 
-    var counts = countBy(state.rows, col);
-    Object.keys(counts).sort(function (a, b) {
-      return counts[b] - counts[a] || a.localeCompare(b, 'id');
-    }).slice(0, 30).forEach(function (name) {
-      add(name, name);
+    var groups = groupCounts(state.rows, col);
+    Object.keys(groups).sort(function (a, b) {
+      return groups[b].count - groups[a].count ||
+        groups[a].label.localeCompare(groups[b].label, 'id');
+    }).slice(0, 30).forEach(function (key) {
+      add(key, groups[key].label);
     });
 
     var found = previous && Array.prototype.some.call(select.options, function (option) {
@@ -1070,25 +1112,29 @@
       return;
     }
 
-    var totals = countBy(rows, col);
+    var groups = groupCounts(rows, col);
     var chosen = [];
 
     if (mode === 'total') {
       chosen = [{ key: null, label: 'Semua ' + fieldName.toLowerCase() }];
     } else if (mode === 'top') {
-      chosen = Object.keys(totals).sort(function (a, b) {
-        return totals[b] - totals[a] || a.localeCompare(b, 'id');
-      }).slice(0, 5).map(function (name) {
-        return { key: name, label: name };
+      chosen = Object.keys(groups).sort(function (a, b) {
+        return groups[b].count - groups[a].count ||
+          groups[a].label.localeCompare(groups[b].label, 'id');
+      }).slice(0, 5).map(function (key) {
+        return { key: key, label: groups[key].label };
       });
     } else {
-      chosen = [{ key: mode, label: mode }];
+      chosen = [{
+        key: mode,
+        label: groups[mode] ? groups[mode].label : mode
+      }];
     }
 
     var counts = {};
     rows.forEach(function (row) {
       var year = normalize(row[yearCol]);
-      var category = normalize(row[col]);
+      var category = normalize(row[col]).toLowerCase();
       if (!year) return;
       if (!counts[year]) counts[year] = { total: 0, items: {} };
       counts[year].total++;
@@ -1099,7 +1145,7 @@
       return {
         label: entry.label,
         color: SERIES_COLORS[index % SERIES_COLORS.length],
-        total: entry.key === null ? rows.length : (totals[entry.key] || 0),
+        total: entry.key === null ? rows.length : (groups[entry.key] ? groups[entry.key].count : 0),
         values: years.map(function (year) {
           var bucket = counts[year];
           if (!bucket) return 0;
@@ -1258,6 +1304,7 @@
     state.page = 1;
     renderSummary();
     renderWilayah();
+    updateFilterControls();
     renderCharts();
     renderTable();
     renderMapSection(false);
@@ -1857,6 +1904,18 @@
     $('kecamatanFilter').addEventListener('change', applyFilter);
     $('yearFilter').addEventListener('change', applyFilter);
     $('trendCategory').addEventListener('change', renderTrendChart);
+
+    $('clearFilters').addEventListener('click', function () {
+      $('search').value = '';
+      if (state.kecamatanCol !== -1) $('kecamatanFilter').value = '';
+      if (state.yearCol !== -1) $('yearFilter').value = '';
+      applyFilter();
+    });
+
+    $('showAllKelurahan').addEventListener('click', function () {
+      if (state.kecamatanCol !== -1) $('kecamatanFilter').value = '';
+      applyFilter();
+    });
 
     $('firstPage').addEventListener('click', function () { goToPage(1); });
     $('prevPage').addEventListener('click', function () { goToPage(state.page - 1); });

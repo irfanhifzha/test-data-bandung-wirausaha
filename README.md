@@ -50,8 +50,8 @@ npx serve .
 - Filter **Kecamatan** dan **Tahun** yang otomatis tersembunyi bila dataset hanya punya satu nilai. Filter berlaku untuk kartu ringkasan, grafik, peta, dan tabel.
 - Pemilih kolom: buka menu **Kolom** untuk mencentang field yang ingin ditampilkan. Pilihan disimpan per dataset selama sesi, dengan preset **Semua** dan **Ringkas** (default menyembunyikan kolom kode, ID, dan kolom yang nilainya seragam).
 - Kartu ringkasan: jumlah baris, rentang tahun, jumlah kategori/jenis usaha, dan jumlah kelurahan (atau kecamatan pada data gabungan).
-- Panel **Wilayah tercakup** berisi nama semua kecamatan dan kelurahan beserta jumlah catatannya. Klik nama kecamatan untuk memfilter, klik nama kelurahan untuk mencari kelurahan tersebut.
-- Grafik batang jumlah catatan per tahun dan 8 kategori terbanyak, keduanya mengikuti filter yang aktif.
+- Panel **Wilayah tercakup** berisi nama semua kecamatan dan kelurahan beserta jumlah catatannya. Klik nama kecamatan untuk memfilter, klik nama kelurahan untuk mencari kelurahan tersebut. Tombol **Semua kelurahan** mengembalikan daftar kelurahan dari seluruh kecamatan, dan **Reset filter** menghapus pencarian, filter kecamatan, serta filter tahun sekaligus.
+- Grafik batang jumlah catatan per tahun, serta daftar **seluruh kategori/jenis usaha** dengan jumlah dan persentase yang dapat digulir (bukan hanya 8 teratas), mengikuti filter yang aktif.
 - Grafik **tren jenis usaha** per tahun: tampilkan 5 jenis usaha teratas, total semua jenis usaha, atau satu jenis usaha tertentu. Tren mengikuti filter lokasi dan pencarian, tetapi sengaja mengabaikan filter tahun agar pola antartahun tetap terlihat.
 - Peta sebaran (MapLibre GL JS + OpenFreeMap, tanpa API key) yang mengikuti konteks dashboard: pada data gabungan, gelembung menunjukkan jumlah catatan per kecamatan untuk tahun dan pencarian aktif, dengan kecamatan terpilih disorot; pada dataset satu kecamatan, peta menampilkan kecamatan itu saja. Klik gelembung untuk memfilter tabel.
 - Pencarian teks di seluruh kolom, termasuk kolom yang sedang disembunyikan.

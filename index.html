@@ -78,14 +78,18 @@
           <h3>Wilayah tercakup</h3>
           <p id="wilayahSub" class="section-desc"></p>
         </div>
+        <button id="clearFilters" class="ghost small" type="button" title="Hapus pencarian, filter kecamatan, dan filter tahun" hidden>Reset filter</button>
       </div>
       <div class="wilayah-grid">
         <div class="wilayah-col">
-          <h4>Kecamatan</h4>
+          <h4><span>Kecamatan</span></h4>
           <div id="kecamatanChips" class="chips"></div>
         </div>
         <div class="wilayah-col">
-          <h4>Kelurahan</h4>
+          <h4>
+            <span>Kelurahan</span>
+            <button id="showAllKelurahan" class="link-button" type="button" title="Tampilkan kelurahan dari semua kecamatan" hidden>Semua kelurahan</button>
+          </h4>
           <div id="kelurahanChips" class="chips chips-scroll"></div>
         </div>
       </div>
