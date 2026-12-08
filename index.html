@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Wirausaha Kota Bandung</title>
+  <meta name="description" content="Penjelajah data wirausaha baru dan pelatihan kewirausahaan Kota Bandung dari berkas CSV.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <p class="eyebrow">Open Data &middot; Kota Bandung</p>
+      <h1>Data Wirausaha Baru</h1>
+      <p class="lede">Jelajahi data wirausaha baru per kecamatan dan data pelatihan kewirausahaan Kota Bandung. Semua data dibaca langsung dari berkas CSV di folder <code>docs/data</code>.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="controls card" aria-label="Kontrol data">
+      <div class="field">
+        <label for="dataset">Dataset</label>
+        <select id="dataset"></select>
+      </div>
+      <div class="field grow">
+        <label for="search">Cari</label>
+        <input id="search" type="search" placeholder="Cari pengusaha, jenis usaha, kelurahan&hellip;" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="perPage">Baris per halaman</label>
+        <select id="perPage">
+          <option value="25">25</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+          <option value="250">250</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="datasetInfo" class="dataset-info" aria-live="polite"></section>
+
+    <section class="card table-card">
+      <div id="status" class="status">Memuat data&hellip;</div>
+
+      <div id="tableScroll" class="table-scroll" hidden>
+        <table id="dataTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <footer id="pager" class="pager" hidden>
+        <p id="pageInfo" class="page-info"></p>
+        <div class="pager-buttons">
+          <button id="firstPage" type="button" class="ghost" aria-label="Halaman pertama">&laquo; Awal</button>
+          <button id="prevPage" type="button" class="ghost" aria-label="Halaman sebelumnya">&lsaquo; Sebelumnya</button>
+          <button id="nextPage" type="button" class="ghost" aria-label="Halaman berikutnya">Berikutnya &rsaquo;</button>
+          <button id="lastPage" type="button" class="ghost" aria-label="Halaman terakhir">Akhir &raquo;</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Sumber data: <a id="rawLink" href="#" download>berkas CSV</a> &middot; <a id="metaLink" href="#">metadata (PDF)</a></p>
+      <p class="muted">Situs statis tanpa server. Buka lewat web server lokal bila data tidak tampil.</p>
+    </div>
+  </footer>
+
+  <script src="assets/csv.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
