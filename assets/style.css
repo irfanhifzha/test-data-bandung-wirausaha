@@ -101,6 +101,10 @@ main {
   gap: 1rem 1.1rem;
   align-items: flex-end;
   padding: 1rem 1.1rem;
+  position: sticky;
+  top: 0.75rem;
+  z-index: 30;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
 }
 
 .field {
@@ -954,6 +958,11 @@ td.empty {
 
   .charts {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controls {
+    position: static;
+    box-shadow: var(--shadow);
   }
 }
 
