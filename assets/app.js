@@ -333,7 +333,9 @@
     }
 
     fetchText('docs/data/' + dataset.path)
-      .then(applyParsed)
+      .then(function (text) {
+        applyParsed(parseCSV(text));
+      })
       .catch(function (error) {
         showLoadError(dataset, error);
       });
