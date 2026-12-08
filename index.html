@@ -118,10 +118,23 @@
             <h3 id="trendChartTitle">Tren jenis usaha</h3>
             <p id="trendChartSub" class="chart-sub"></p>
           </div>
-          <label class="inline-select">
+          <div class="trend-picker">
             <span class="field-label">Tampilkan</span>
-            <select id="trendCategory"></select>
-          </label>
+            <div class="dropdown" id="trendDropdown">
+              <button id="trendButton" class="select-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Pilih kategori tren">
+                <span>Kategori</span>
+                <span id="trendCount" class="pill">0</span>
+              </button>
+              <div id="trendPanel" class="dropdown-panel trend-panel" hidden>
+                <input id="trendSearch" type="search" placeholder="Cari kategori&hellip;" autocomplete="off">
+                <div class="dropdown-actions">
+                  <button id="trendTop" type="button" class="link-button">5 teratas</button>
+                  <button id="trendNone" type="button" class="link-button">Kosongkan</button>
+                </div>
+                <div id="trendList" class="column-list trend-list"></div>
+              </div>
+            </div>
+          </div>
         </header>
         <div id="trendLegend" class="chart-legend"></div>
         <div id="trendChart" class="chart chart-trend"></div>

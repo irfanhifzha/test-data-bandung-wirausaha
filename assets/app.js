@@ -109,6 +109,8 @@
     sortDir: 1,
     kecamatanCol: -1,
     yearCol: -1,
+    trendOptions: [],
+    trendSelection: [],
     combinedFailures: 0,
     mapState: 'idle',
     map: null
@@ -317,6 +319,12 @@
     $('yearChartSub').textContent = '';
     $('categoryChartSub').textContent = '';
     $('trendChartSub').textContent = '';
+    $('trendList').textContent = '';
+    $('trendSearch').value = '';
+    $('trendCount').textContent = '0';
+    $('trendButton').disabled = true;
+    state.trendOptions = [];
+    state.trendSelection = [];
     $('columnList').textContent = '';
     $('columnCount').textContent = '0/0';
     setStatus('Memuat data\u2026', false);
@@ -1048,40 +1056,87 @@
     });
   }
 
-  function populateTrendOptions() {
-    var select = $('trendCategory');
-    var previous = select.value;
-    select.textContent = '';
+  function seriesColor(index) {
+    if (index < SERIES_COLORS.length) return SERIES_COLORS[index];
+    return 'hsl(' + Math.round((index * 137.5) % 360) + ' 62% 42%)';
+  }
 
+  function populateTrendOptions() {
     var col = categoryColumn();
-    if (col === -1) {
-      select.disabled = true;
+    var options = [];
+
+    if (col !== -1) {
+      var groups = groupCounts(state.rows, col);
+      options = Object.keys(groups).map(function (key) {
+        return { key: key, label: groups[key].label, count: groups[key].count };
+      }).sort(function (a, b) {
+        return b.count - a.count || a.label.localeCompare(b.label, 'id');
+      });
+    }
+
+    state.trendOptions = options;
+    state.trendSelection = options.slice(0, 5).map(function (option) { return option.key; });
+    updateTrendCount();
+    $('trendButton').disabled = options.length === 0;
+  }
+
+  function updateTrendCount() {
+    $('trendCount').textContent = String(state.trendSelection.length);
+  }
+
+  function renderTrendList() {
+    var list = $('trendList');
+    var query = $('trendSearch').value.trim().toLowerCase();
+    var fragment = document.createDocumentFragment();
+
+    function addOption(key, label, count) {
+      var option = document.createElement('label');
+      option.className = 'column-option';
+
+      var checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = state.trendSelection.indexOf(key) !== -1;
+      checkbox.addEventListener('change', function () {
+        var position = state.trendSelection.indexOf(key);
+        if (checkbox.checked && position === -1) state.trendSelection.push(key);
+        if (!checkbox.checked && position !== -1) state.trendSelection.splice(position, 1);
+        updateTrendCount();
+        renderTrendChart();
+      });
+
+      var text = document.createElement('span');
+      text.textContent = label;
+
+      var total = document.createElement('span');
+      total.className = 'trend-option-count';
+      total.textContent = formatNumber(count);
+
+      option.appendChild(checkbox);
+      option.appendChild(text);
+      option.appendChild(total);
+      fragment.appendChild(option);
+    }
+
+    var totalLabel = 'Semua kategori (total)';
+    if (!query || totalLabel.toLowerCase().indexOf(query) !== -1) {
+      addOption('__total__', totalLabel, state.rows.length);
+    }
+
+    state.trendOptions.forEach(function (option) {
+      if (query && option.label.toLowerCase().indexOf(query) === -1) return;
+      addOption(option.key, option.label, option.count);
+    });
+
+    list.textContent = '';
+    if (!fragment.childNodes.length) {
+      var empty = document.createElement('p');
+      empty.className = 'chart-empty';
+      empty.textContent = 'Tidak ada kategori yang cocok.';
+      list.appendChild(empty);
       return;
     }
-    select.disabled = false;
 
-    function add(value, label) {
-      var option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      select.appendChild(option);
-    }
-
-    add('top', '5 teratas');
-    add('total', 'Semua (total)');
-
-    var groups = groupCounts(state.rows, col);
-    Object.keys(groups).sort(function (a, b) {
-      return groups[b].count - groups[a].count ||
-        groups[a].label.localeCompare(groups[b].label, 'id');
-    }).slice(0, 30).forEach(function (key) {
-      add(key, groups[key].label);
-    });
-
-    var found = previous && Array.prototype.some.call(select.options, function (option) {
-      return option.value === previous;
-    });
-    select.value = found ? previous : 'top';
+    list.appendChild(fragment);
   }
 
   function renderTrendChart() {
@@ -1106,9 +1161,9 @@
 
     var rows = trendRows();
     var years = yearValuesFrom(rows, yearCol);
-    var mode = $('trendCategory').value || 'top';
 
     if (!rows.length || !years.length) {
+      legend.textContent = '';
       sub.textContent = '';
       clearChart(host, 'Tidak ada data untuk filter ini.');
       return;
@@ -1117,20 +1172,21 @@
     var groups = groupCounts(rows, col);
     var chosen = [];
 
-    if (mode === 'total') {
-      chosen = [{ key: null, label: 'Semua ' + fieldName.toLowerCase() }];
-    } else if (mode === 'top') {
-      chosen = Object.keys(groups).sort(function (a, b) {
-        return groups[b].count - groups[a].count ||
-          groups[a].label.localeCompare(groups[b].label, 'id');
-      }).slice(0, 5).map(function (key) {
-        return { key: key, label: groups[key].label };
-      });
-    } else {
-      chosen = [{
-        key: mode,
-        label: groups[mode] ? groups[mode].label : mode
-      }];
+    if (state.trendSelection.indexOf('__total__') !== -1) {
+      chosen.push({ key: null, label: 'Semua kategori' });
+    }
+
+    state.trendOptions.forEach(function (option) {
+      if (state.trendSelection.indexOf(option.key) !== -1) {
+        chosen.push({ key: option.key, label: option.label });
+      }
+    });
+
+    if (!chosen.length) {
+      legend.textContent = '';
+      sub.textContent = '';
+      clearChart(host, 'Pilih minimal satu kategori pada menu Tampilkan.');
+      return;
     }
 
     var counts = {};
@@ -1146,7 +1202,7 @@
     var series = chosen.map(function (entry, index) {
       return {
         label: entry.label,
-        color: SERIES_COLORS[index % SERIES_COLORS.length],
+        color: seriesColor(index),
         total: entry.key === null ? rows.length : (groups[entry.key] ? groups[entry.key].count : 0),
         values: years.map(function (year) {
           var bucket = counts[year];
@@ -1166,7 +1222,7 @@
 
     var note = 'mengikuti filter lokasi & pencarian';
     if (filterYear()) note += ' \u00b7 semua tahun';
-    sub.textContent = years.length + ' tahun \u00b7 ' + note;
+    sub.textContent = years.length + ' tahun \u00b7 ' + series.length + ' kategori \u00b7 ' + note;
 
     var W = 960;
     var H = 320;
@@ -1888,6 +1944,56 @@
     });
   }
 
+  function bindTrendPicker() {
+    var dropdown = $('trendDropdown');
+    var button = $('trendButton');
+    var panel = $('trendPanel');
+    var search = $('trendSearch');
+
+    function close() {
+      panel.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    }
+
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      var willOpen = panel.hidden;
+      panel.hidden = !willOpen;
+      button.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) {
+        renderTrendList();
+        search.focus();
+      }
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!panel.hidden && !dropdown.contains(event.target)) close();
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !panel.hidden) {
+        close();
+        button.focus();
+      }
+    });
+
+    search.addEventListener('input', renderTrendList);
+
+    $('trendTop').addEventListener('click', function () {
+      state.trendSelection = state.trendOptions.slice(0, 5).map(function (option) { return option.key; });
+      updateTrendCount();
+      renderTrendList();
+      renderTrendChart();
+    });
+
+    $('trendNone').addEventListener('click', function () {
+      state.trendSelection = [];
+      updateTrendCount();
+      renderTrendList();
+      renderTrendChart();
+    });
+  }
+
   function bindEvents() {
     var search = $('search');
     var timer = null;
@@ -1905,7 +2011,6 @@
 
     $('kecamatanFilter').addEventListener('change', applyFilter);
     $('yearFilter').addEventListener('change', applyFilter);
-    $('trendCategory').addEventListener('change', renderTrendChart);
 
     $('clearFilters').addEventListener('click', function () {
       $('search').value = '';
@@ -1931,6 +2036,7 @@
 
   buildDatasetSelect();
   bindColumnDropdown();
+  bindTrendPicker();
   bindEvents();
   state.perPage = Number($('perPage').value);
   load(DATASETS[0]);

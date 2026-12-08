@@ -487,23 +487,35 @@ button:focus-visible {
   grid-column: 1 / -1;
 }
 
-.chart-controls {
+.trend-picker {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-
-.inline-select {
-  display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
 
-.inline-select select {
-  padding: 0.3rem 0.5rem;
-  font-size: 0.78rem;
-  max-width: 18rem;
+.trend-panel {
+  left: auto;
+  right: 0;
+  width: min(340px, 88vw);
+}
+
+.trend-panel #trendSearch {
+  width: 100%;
+  margin-bottom: 0.4rem;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.trend-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.trend-option-count {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .chart-legend {
