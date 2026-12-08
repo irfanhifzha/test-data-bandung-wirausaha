@@ -47,11 +47,18 @@ npx serve .
 ## Fitur
 
 - Memilih dataset dari 26 kecamatan dan 3 data turunan.
-- Pencarian teks di seluruh kolom.
-- Urutkan baris dengan klik judul kolom (angka dikenali otomatis).
+- Kartu ringkasan: jumlah baris, rentang tahun, jumlah kategori/jenis usaha, dan jumlah kelurahan.
+- Grafik batang jumlah catatan per tahun dan 8 kategori terbanyak, keduanya mengikuti hasil pencarian.
+- Peta sebaran antarkecamatan (MapLibre GL JS + OpenFreeMap, tanpa API key) dengan gelembung berukuran sesuai jumlah catatan; klik gelembung untuk membuka tabel kecamatan tersebut.
+- Pencarian teks di seluruh kolom, termasuk kolom yang sedang disembunyikan.
+- Kolom yang nilainya sama di semua baris (mis. nama provinsi dan kabupaten) otomatis disembunyikan agar tabel lebih ringkas; centang "Tampilkan semua kolom" untuk melihatnya.
+- Kolom angka dirata-kanan dan judul kolom dapat diklik untuk mengurutkan.
 - Pilihan 25/50/100/250 baris per halaman, dengan navigasi halaman.
-- Statistik ringkas: jumlah baris, jumlah kolom, dan rentang tahun.
 - Tautan ke berkas CSV asli dan metadata PDF.
+
+Grafik dan tabel bekerja sepenuhnya offline setelah halaman dimuat. Peta memerlukan koneksi internet karena memuat MapLibre dari CDN dan ubin peta OpenFreeMap; jika gagal, bagian peta menampilkan pesan dan bagian lain tetap berfungsi. Tambahkan `#peta` pada URL untuk memuat peta secara otomatis.
+
+Titik kecamatan pada peta adalah perkiraan pusat kecamatan, bukan batas wilayah resmi.
 
 Header kolom dibaca langsung dari setiap CSV, sehingga perbedaan skema antar berkas (mis. `nama_pengusaha` vs `nama_pemilik`, atau kolom kelurahan yang tidak ada) tetap ditampilkan dengan benar.
 
@@ -65,8 +72,13 @@ Header kolom dibaca langsung dari setiap CSV, sehingga perbedaan skema antar ber
    { group: KECAMATAN, label: 'Nama Kecamatan', path: 'main/csv/nama_berkas.csv' },
    ```
 
+   Untuk dataset kecamatan baru agar muncul di peta, tambahkan juga koordinat perkiraan
+   `[bujur, lintang]` pada objek `COORDS` di berkas yang sama.
+
 Daftar dataset memang ditulis manual karena browser tidak dapat membaca isi direktori lewat HTTP.
 
 ## Cara kerja singkat
 
-`app.js` mengambil CSV dengan `fetch`, mem-parse-nya lewat `parseCSV()` (mendukung tanda kutip, kutip ganda, CRLF, dan baris baru di dalam sel), lalu merender tabel, filter, dan pagination di sisi klien. Seluruh data diproses di browser; tidak ada backend.
+`app.js` mengambil CSV dengan `fetch`, mem-parse-nya lewat `parseCSV()` (mendukung tanda kutip, kutip ganda, CRLF, dan baris baru di dalam sel), lalu merender ringkasan, grafik SVG, tabel, filter, dan pagination di sisi klien. Seluruh data diproses di browser; tidak ada backend.
+
+Peta dimuat hanya saat diminta. `app.js` menyuntikkan pustaka MapLibre, mengambil 26 CSV kecamatan secara paralel, menghitung jumlah catatan per kecamatan, lalu menggambarnya sebagai gelembung di atas gaya peta OpenFreeMap (`liberty` atau `dark` mengikuti tema sistem).

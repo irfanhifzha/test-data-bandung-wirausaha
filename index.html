@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Data Wirausaha Kota Bandung</title>
-  <meta name="description" content="Penjelajah data wirausaha baru dan pelatihan kewirausahaan Kota Bandung dari berkas CSV.">
+  <meta name="description" content="Penjelajah data wirausaha baru dan pelatihan kewirausahaan Kota Bandung dari berkas CSV, lengkap dengan grafik dan peta sebaran kecamatan.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
     <div class="wrap">
       <p class="eyebrow">Open Data &middot; Kota Bandung</p>
       <h1>Data Wirausaha Baru</h1>
-      <p class="lede">Jelajahi data wirausaha baru per kecamatan dan data pelatihan kewirausahaan Kota Bandung. Semua data dibaca langsung dari berkas CSV di folder <code>docs/data</code>.</p>
+      <p class="lede">Jelajahi data wirausaha baru per kecamatan dan data pelatihan kewirausahaan Kota Bandung. Data dibaca langsung dari berkas CSV di folder <code>docs/data</code>.</p>
     </div>
   </header>
 
@@ -37,9 +37,56 @@
       </div>
     </section>
 
-    <section id="datasetInfo" class="dataset-info" aria-live="polite"></section>
+    <section class="dataset-info" aria-live="polite">
+      <h2 id="datasetTitle">&nbsp;</h2>
+      <p id="datasetMeta" class="dataset-meta"></p>
+    </section>
+
+    <section id="summary" class="summary" aria-label="Ringkasan dataset"></section>
+
+    <section class="charts" aria-label="Grafik dataset">
+      <article class="card chart-card">
+        <header class="chart-head">
+          <h3>Catatan per tahun</h3>
+          <p id="yearChartSub" class="chart-sub"></p>
+        </header>
+        <div id="yearChart" class="chart chart-year"></div>
+      </article>
+
+      <article class="card chart-card">
+        <header class="chart-head">
+          <h3 id="categoryChartTitle">Kategori terbanyak</h3>
+          <p id="categoryChartSub" class="chart-sub"></p>
+        </header>
+        <div id="categoryChart" class="chart chart-bars"></div>
+      </article>
+    </section>
+
+    <section class="card map-card" aria-label="Peta sebaran kecamatan">
+      <div class="section-head">
+        <div>
+          <h3>Sebaran per kecamatan</h3>
+          <p class="section-desc">Total catatan dari 26 berkas kecamatan. Ukuran gelembung menunjukkan jumlah catatan; klik gelembung untuk membuka datanya.</p>
+        </div>
+        <button id="loadMapButton" class="primary" type="button">Muat peta</button>
+      </div>
+      <p id="mapStatus" class="map-status">Peta memuat pustaka MapLibre dan 26 berkas CSV (sekitar 3 MB) saat tombol diklik.</p>
+      <div id="mapWrap" class="map-wrap" hidden>
+        <div id="map" class="map"></div>
+        <div id="mapLegend" class="map-legend" aria-hidden="true"></div>
+      </div>
+      <p class="map-note">Posisi titik adalah perkiraan pusat kecamatan. Peta: &copy; OpenFreeMap, &copy; OpenMapTiles, &copy; OpenStreetMap contributors.</p>
+    </section>
 
     <section class="card table-card">
+      <div class="table-toolbar">
+        <p id="tableMeta" class="table-meta"></p>
+        <label class="toggle">
+          <input id="showAllColumns" type="checkbox">
+          Tampilkan semua kolom
+        </label>
+      </div>
+
       <div id="status" class="status">Memuat data&hellip;</div>
 
       <div id="tableScroll" class="table-scroll" hidden>
@@ -64,7 +111,7 @@
   <footer class="site-footer">
     <div class="wrap">
       <p>Sumber data: <a id="rawLink" href="#" download>berkas CSV</a> &middot; <a id="metaLink" href="#">metadata (PDF)</a></p>
-      <p class="muted">Situs statis tanpa server. Buka lewat web server lokal bila data tidak tampil.</p>
+      <p class="muted">Situs statis tanpa server. Peta memerlukan koneksi internet; grafik dan tabel tetap bekerja tanpa jaringan.</p>
     </div>
   </footer>
 
