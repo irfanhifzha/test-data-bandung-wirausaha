@@ -26,6 +26,14 @@
         <label for="dataset">Dataset</label>
         <select id="dataset"></select>
       </div>
+      <div class="field" id="kecamatanField" hidden>
+        <label for="kecamatanFilter">Kecamatan</label>
+        <select id="kecamatanFilter"></select>
+      </div>
+      <div class="field" id="yearField" hidden>
+        <label for="yearFilter">Tahun</label>
+        <select id="yearFilter"></select>
+      </div>
       <div class="field grow">
         <label for="search">Cari</label>
         <input id="search" type="search" placeholder="Cari pengusaha, jenis usaha, kelurahan&hellip;" autocomplete="off">
@@ -64,6 +72,25 @@
 
     <section id="summary" class="summary" aria-label="Ringkasan dataset"></section>
 
+    <section id="wilayahCard" class="card wilayah-card" aria-label="Wilayah tercakup" hidden>
+      <div class="section-head">
+        <div>
+          <h3>Wilayah tercakup</h3>
+          <p id="wilayahSub" class="section-desc"></p>
+        </div>
+      </div>
+      <div class="wilayah-grid">
+        <div class="wilayah-col">
+          <h4>Kecamatan</h4>
+          <div id="kecamatanChips" class="chips"></div>
+        </div>
+        <div class="wilayah-col">
+          <h4>Kelurahan</h4>
+          <div id="kelurahanChips" class="chips chips-scroll"></div>
+        </div>
+      </div>
+    </section>
+
     <section class="charts" aria-label="Grafik dataset">
       <article class="card chart-card">
         <header class="chart-head">
@@ -80,17 +107,32 @@
         </header>
         <div id="categoryChart" class="chart chart-bars"></div>
       </article>
+
+      <article class="card chart-card chart-wide">
+        <header class="chart-head">
+          <div>
+            <h3 id="trendChartTitle">Tren jenis usaha</h3>
+            <p id="trendChartSub" class="chart-sub"></p>
+          </div>
+          <label class="inline-select">
+            <span class="field-label">Tampilkan</span>
+            <select id="trendCategory"></select>
+          </label>
+        </header>
+        <div id="trendLegend" class="chart-legend"></div>
+        <div id="trendChart" class="chart chart-trend"></div>
+      </article>
     </section>
 
-    <section class="card map-card" aria-label="Peta sebaran kecamatan">
+    <section id="mapCard" class="card map-card" aria-label="Peta sebaran kecamatan">
       <div class="section-head">
         <div>
-          <h3>Sebaran per kecamatan</h3>
-          <p class="section-desc">Total catatan dari 26 berkas kecamatan. Ukuran gelembung menunjukkan jumlah catatan; klik gelembung untuk membuka datanya.</p>
+          <h3>Peta sebaran</h3>
+          <p id="mapDesc" class="section-desc">Peta belum dimuat. Klik "Tampilkan peta" untuk melihat sebaran per kecamatan sesuai filter aktif.</p>
         </div>
-        <button id="loadMapButton" class="primary" type="button">Muat peta</button>
+        <button id="loadMapButton" class="primary" type="button">Tampilkan peta</button>
       </div>
-      <p id="mapStatus" class="map-status">Peta memuat pustaka MapLibre dan data kecamatan saat tombol diklik.</p>
+      <p id="mapStatus" class="map-status">Peta memerlukan koneksi internet (MapLibre + OpenFreeMap).</p>
       <div id="mapWrap" class="map-wrap" hidden>
         <div id="map" class="map"></div>
         <div id="mapLegend" class="map-legend" aria-hidden="true"></div>

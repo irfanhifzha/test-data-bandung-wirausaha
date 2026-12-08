@@ -1,4 +1,4 @@
-/* Dashboard wirausaha Kota Bandung - CSV explorer with column selection, charts and map. */
+/* Dashboard wirausaha Kota Bandung - CSV explorer with filters, charts and contextual map. */
 (function () {
   'use strict';
 
@@ -90,6 +90,7 @@
   };
   var CATEGORY_FIELDS = ['jenis_usaha', 'pelatihan_dasar', 'bidang_pelatihan', 'jenis_pelatihan'];
   var NUMERIC = /^-?[\d.,]+$/;
+  var SERIES_COLORS = ['#0f766e', '#2563eb', '#d97706', '#7c3aed', '#db2777', '#0891b2'];
 
   var kecamatanCache = {};
 
@@ -106,6 +107,8 @@
     perPage: 50,
     sortCol: null,
     sortDir: 1,
+    kecamatanCol: -1,
+    yearCol: -1,
     combinedFailures: 0,
     mapState: 'idle',
     map: null
@@ -169,6 +172,13 @@
     return -1;
   }
 
+  function matchesQuery(row, query) {
+    if (!query) return true;
+    return row.some(function (cell) {
+      return normalize(cell).toLowerCase().indexOf(query) !== -1;
+    });
+  }
+
   function distinctCount(rows, col) {
     if (col === -1) return 0;
     var seen = {};
@@ -183,20 +193,38 @@
     return total;
   }
 
+  function uniqueFrom(rows, col) {
+    if (col === -1) return [];
+    var seen = {};
+    var values = [];
+    rows.forEach(function (row) {
+      var value = normalize(row[col]);
+      if (!value) return;
+      var key = value.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      values.push(value);
+    });
+    return values.sort(function (a, b) {
+      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    });
+  }
+
+  function yearValuesFrom(rows, col) {
+    return uniqueFrom(rows, col).sort(function (a, b) {
+      var na = parseInt(a, 10);
+      var nb = parseInt(b, 10);
+      if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+      return a.localeCompare(b, 'id', { numeric: true });
+    });
+  }
+
   function yearStats(rows) {
     var col = headerIndex('tahun');
     if (col === -1) return null;
-    var min = Infinity;
-    var max = -Infinity;
-    rows.forEach(function (row) {
-      var year = parseInt(normalize(row[col]), 10);
-      if (!isNaN(year)) {
-        min = Math.min(min, year);
-        max = Math.max(max, year);
-      }
-    });
-    if (min === Infinity) return null;
-    return min === max ? String(min) : min + '\u2013' + max;
+    var years = yearValuesFrom(rows, col);
+    if (!years.length) return null;
+    return years.length === 1 ? years[0] : years[0] + '\u2013' + years[years.length - 1];
   }
 
   function buildDatasetSelect() {
@@ -271,6 +299,8 @@
     state.constantCols = [];
     state.numericCols = [];
     state.visibleCols = [];
+    state.kecamatanCol = -1;
+    state.yearCol = -1;
     state.combinedFailures = 0;
 
     $('search').value = '';
@@ -278,12 +308,16 @@
     $('pager').hidden = true;
     $('datasetTitle').textContent = dataset.label;
     $('datasetMeta').textContent = '';
-    $('summary').innerHTML = '';
-    $('yearChart').innerHTML = '';
-    $('categoryChart').innerHTML = '';
+    $('summary').textContent = '';
+    $('wilayahCard').hidden = true;
+    $('yearChart').textContent = '';
+    $('categoryChart').textContent = '';
+    $('trendChart').textContent = '';
+    $('trendLegend').textContent = '';
     $('yearChartSub').textContent = '';
     $('categoryChartSub').textContent = '';
-    $('columnList').innerHTML = '';
+    $('trendChartSub').textContent = '';
+    $('columnList').textContent = '';
     $('columnCount').textContent = '0/0';
     setStatus('Memuat data\u2026', false);
     setSourceLinks(dataset);
@@ -410,8 +444,11 @@
     renderColumnList();
     updateColumnControls();
     renderDatasetMeta();
+    populateFilters();
+    populateTrendOptions();
     applyFilter();
     setStatus(null, false);
+    renderMapSection(true);
   }
 
   function analyseColumns() {
@@ -453,7 +490,7 @@
       if (/kode_/.test(name)) return;
       if (name === 'nama_provinsi' || name === 'bps_nama_kabupaten_kota') return;
       if (name === 'kemendagri_nama_desa_kelurahan' &&
-          state.headers.some(function (header) { return header.toLowerCase() === 'bps_desa_kelurahan'; })) return;
+          state.headers.some(function (other) { return other.toLowerCase() === 'bps_desa_kelurahan'; })) return;
       defaults.push(index);
     });
     if (!defaults.length) defaults = state.headers.map(function (_, index) { return index; });
@@ -540,6 +577,54 @@
     $('datasetMeta').textContent = parts.join(' \u00b7 ');
   }
 
+  /* ---------- Filters ---------- */
+
+  function fillFilter(select, allLabel, values) {
+    select.textContent = '';
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = allLabel;
+    select.appendChild(all);
+
+    values.forEach(function (value) {
+      var option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+
+    select.value = '';
+  }
+
+  function populateFilters() {
+    var kecamatanCol = headerIndex('kecamatan');
+    if (kecamatanCol === -1) kecamatanCol = headerIndex('bps_nama_kecamatan');
+    if (kecamatanCol === -1) kecamatanCol = headerIndex('kemendagri_nama_kecamatan');
+    var yearCol = headerIndex('tahun');
+
+    state.kecamatanCol = kecamatanCol;
+    state.yearCol = yearCol;
+
+    var kecamatanValues = uniqueFrom(state.rows, kecamatanCol);
+    var yearValues = yearValuesFrom(state.rows, yearCol);
+
+    fillFilter($('kecamatanFilter'), 'Semua kecamatan', kecamatanValues);
+    fillFilter($('yearFilter'), 'Semua tahun', yearValues);
+
+    $('kecamatanField').hidden = kecamatanValues.length < 2;
+    $('yearField').hidden = yearValues.length < 2;
+  }
+
+  function filterKecamatan() {
+    if (state.kecamatanCol === -1) return '';
+    return $('kecamatanFilter').value;
+  }
+
+  function filterYear() {
+    if (state.yearCol === -1) return '';
+    return $('yearFilter').value;
+  }
+
   /* ---------- Summary ---------- */
 
   function filteredRows() {
@@ -553,9 +638,7 @@
     var years = yearStats(rows);
     var category = categoryColumn();
     var owner = findHeader([/^nama_pengusaha$/i, /^nama_pemilik$/i, /^nama_penguasaha$/i]);
-    var desa = state.dataset.combined
-      ? headerIndex('kelurahan')
-      : findHeader([/^bps_desa_kelurahan$/i, /nama_desa_kelurahan$/i, /^kelurahan$/i, /^lokasi$/i]);
+    var desa = findKelurahanCol();
     var wilayahLabel = state.dataset.combined ? 'Kecamatan' : (desa !== -1 ? 'Kelurahan' : 'Kolom');
     var wilayahCol = state.dataset.combined ? headerIndex('kecamatan') : desa;
 
@@ -578,7 +661,7 @@
       {
         label: wilayahLabel,
         value: formatNumber(wilayahCol !== -1 ? distinctCount(rows, wilayahCol) : state.headers.length),
-        hint: wilayahCol !== -1 ? 'wilayah tercatat' : 'kolom pada dataset'
+        hint: wilayahCol !== -1 ? 'lihat daftar wilayah' : 'kolom pada dataset'
       }
     ];
 
@@ -604,6 +687,109 @@
       article.appendChild(hint);
       host.appendChild(article);
     });
+  }
+
+  /* ---------- Wilayah names ---------- */
+
+  function findKelurahanCol() {
+    if (state.dataset.combined) return headerIndex('kelurahan');
+    return findHeader([/^bps_desa_kelurahan$/i, /nama_desa_kelurahan$/i, /^kelurahan$/i, /^lokasi$/i]);
+  }
+
+  function buildChip(kind, name, count, enabled) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    if (!count) chip.classList.add('zero');
+    chip.disabled = !enabled;
+    chip.title = name + ': ' + formatNumber(count) + ' catatan';
+
+    var label = document.createElement('span');
+    label.textContent = name;
+
+    var value = document.createElement('span');
+    value.className = 'chip-count';
+    value.textContent = formatNumber(count);
+
+    chip.appendChild(label);
+    chip.appendChild(value);
+
+    if (enabled) {
+      chip.addEventListener('click', function () {
+        if (kind === 'kecamatan') {
+          $('kecamatanFilter').value = name;
+          applyFilter();
+        } else {
+          $('search').value = name;
+          applyFilter();
+        }
+        $('tableScroll').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    return chip;
+  }
+
+  function countBy(rows, col) {
+    var counts = {};
+    if (col === -1) return counts;
+    rows.forEach(function (row) {
+      var value = normalize(row[col]);
+      if (!value) return;
+      counts[value] = (counts[value] || 0) + 1;
+    });
+    return counts;
+  }
+
+  function renderWilayah() {
+    var card = $('wilayahCard');
+    var kecamatanCol = state.kecamatanCol;
+    var desaCol = findKelurahanCol();
+
+    if (kecamatanCol === -1 || desaCol === -1) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+
+    var selected = filterKecamatan();
+    var namesSource = selected
+      ? state.rows.filter(function (row) { return normalize(row[kecamatanCol]) === selected; })
+      : state.rows;
+
+    var kecamatanNames = uniqueFrom(state.rows, kecamatanCol);
+    var desaNames = uniqueFrom(namesSource, desaCol);
+
+    var filtered = filteredRows();
+    var kecamatanCounts = countBy(filtered, kecamatanCol);
+    var desaCounts = countBy(filtered, desaCol);
+
+    var chipsHost = $('kecamatanChips');
+    chipsHost.textContent = '';
+    kecamatanNames.slice().sort(function (a, b) {
+      return (kecamatanCounts[b] || 0) - (kecamatanCounts[a] || 0) ||
+        a.localeCompare(b, 'id', { sensitivity: 'base' });
+    }).forEach(function (name) {
+      chipsHost.appendChild(buildChip(
+        'kecamatan',
+        name,
+        kecamatanCounts[name] || 0,
+        !$('kecamatanField').hidden
+      ));
+    });
+
+    var desaHost = $('kelurahanChips');
+    desaHost.textContent = '';
+    desaNames.slice().sort(function (a, b) {
+      return (desaCounts[b] || 0) - (desaCounts[a] || 0) ||
+        a.localeCompare(b, 'id', { sensitivity: 'base' });
+    }).forEach(function (name) {
+      desaHost.appendChild(buildChip('kelurahan', name, desaCounts[name] || 0, true));
+    });
+
+    var subtitle = kecamatanNames.length + ' kecamatan \u00b7 ' + desaNames.length + ' kelurahan';
+    if (selected) subtitle += ' \u00b7 kelurahan di Kecamatan ' + selected;
+    $('wilayahSub').textContent = subtitle;
   }
 
   /* ---------- Charts ---------- */
@@ -645,13 +831,7 @@
       return;
     }
 
-    var counts = {};
-    rows.forEach(function (row) {
-      var year = normalize(row[col]);
-      if (!year) return;
-      counts[year] = (counts[year] || 0) + 1;
-    });
-
+    var counts = countBy(rows, col);
     var items = Object.keys(counts).map(function (key) {
       return { label: key, value: counts[key] };
     }).sort(function (a, b) {
@@ -764,13 +944,7 @@
     }
 
     var fieldName = prettyHeader(state.headers[col]);
-    var counts = {};
-    rows.forEach(function (row) {
-      var value = normalize(row[col]);
-      if (!value) return;
-      counts[value] = (counts[value] || 0) + 1;
-    });
-
+    var counts = countBy(rows, col);
     var all = Object.keys(counts).map(function (key) {
       return { label: key, value: counts[key] };
     }).sort(function (a, b) {
@@ -819,34 +993,274 @@
     });
   }
 
+  function trendRows() {
+    var query = $('search').value.trim().toLowerCase();
+    var kecamatan = filterKecamatan();
+
+    return state.rows.filter(function (row) {
+      if (kecamatan && state.kecamatanCol !== -1 && normalize(row[state.kecamatanCol]) !== kecamatan) {
+        return false;
+      }
+      return matchesQuery(row, query);
+    });
+  }
+
+  function populateTrendOptions() {
+    var select = $('trendCategory');
+    var previous = select.value;
+    select.textContent = '';
+
+    var col = categoryColumn();
+    if (col === -1) {
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+
+    function add(value, label) {
+      var option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    }
+
+    add('top', '5 teratas');
+    add('total', 'Semua (total)');
+
+    var counts = countBy(state.rows, col);
+    Object.keys(counts).sort(function (a, b) {
+      return counts[b] - counts[a] || a.localeCompare(b, 'id');
+    }).slice(0, 30).forEach(function (name) {
+      add(name, name);
+    });
+
+    var found = previous && Array.prototype.some.call(select.options, function (option) {
+      return option.value === previous;
+    });
+    select.value = found ? previous : 'top';
+  }
+
+  function renderTrendChart() {
+    var host = $('trendChart');
+    var legend = $('trendLegend');
+    var title = $('trendChartTitle');
+    var sub = $('trendChartSub');
+    var col = categoryColumn();
+    var yearCol = headerIndex('tahun');
+
+    legend.textContent = '';
+
+    if (col === -1 || yearCol === -1) {
+      title.textContent = 'Tren kategori';
+      sub.textContent = '';
+      clearChart(host, 'Dataset ini tidak memiliki kolom kategori dan tahun.');
+      return;
+    }
+
+    var fieldName = prettyHeader(state.headers[col]);
+    title.textContent = 'Tren ' + fieldName;
+
+    var rows = trendRows();
+    var years = yearValuesFrom(rows, yearCol);
+    var mode = $('trendCategory').value || 'top';
+
+    if (!rows.length || !years.length) {
+      sub.textContent = '';
+      clearChart(host, 'Tidak ada data untuk filter ini.');
+      return;
+    }
+
+    var totals = countBy(rows, col);
+    var chosen = [];
+
+    if (mode === 'total') {
+      chosen = [{ key: null, label: 'Semua ' + fieldName.toLowerCase() }];
+    } else if (mode === 'top') {
+      chosen = Object.keys(totals).sort(function (a, b) {
+        return totals[b] - totals[a] || a.localeCompare(b, 'id');
+      }).slice(0, 5).map(function (name) {
+        return { key: name, label: name };
+      });
+    } else {
+      chosen = [{ key: mode, label: mode }];
+    }
+
+    var counts = {};
+    rows.forEach(function (row) {
+      var year = normalize(row[yearCol]);
+      var category = normalize(row[col]);
+      if (!year) return;
+      if (!counts[year]) counts[year] = { total: 0, items: {} };
+      counts[year].total++;
+      if (category) counts[year].items[category] = (counts[year].items[category] || 0) + 1;
+    });
+
+    var series = chosen.map(function (entry, index) {
+      return {
+        label: entry.label,
+        color: SERIES_COLORS[index % SERIES_COLORS.length],
+        total: entry.key === null ? rows.length : (totals[entry.key] || 0),
+        values: years.map(function (year) {
+          var bucket = counts[year];
+          if (!bucket) return 0;
+          return entry.key === null ? bucket.total : (bucket.items[entry.key] || 0);
+        })
+      };
+    }).filter(function (entry) {
+      return entry.total > 0;
+    });
+
+    if (!series.length) {
+      sub.textContent = '';
+      clearChart(host, 'Tidak ada data untuk kategori ini.');
+      return;
+    }
+
+    var note = 'mengikuti filter lokasi & pencarian';
+    if (filterYear()) note += ' \u00b7 semua tahun';
+    sub.textContent = years.length + ' tahun \u00b7 ' + note;
+
+    var W = 960;
+    var H = 320;
+    var padL = 48;
+    var padR = 18;
+    var padT = 22;
+    var padB = 40;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+
+    var max = 0;
+    series.forEach(function (entry) {
+      entry.values.forEach(function (value) { if (value > max) max = value; });
+    });
+    var step = niceStep(Math.max(max, 1) / 4);
+    var yMax = step * 4;
+
+    var svg = svgNode('svg', {
+      viewBox: '0 0 ' + W + ' ' + H,
+      role: 'img',
+      'aria-label': 'Grafik tren ' + fieldName + ' per tahun'
+    });
+
+    for (var t = 0; t <= 4; t++) {
+      var value = step * t;
+      var y = padT + plotH - (value / yMax) * plotH;
+      svg.appendChild(svgNode('line', { x1: padL, y1: y, x2: W - padR, y2: y, class: 'chart-grid' }));
+      var tick = svgNode('text', { x: padL - 9, y: y + 4, class: 'chart-axis', 'text-anchor': 'end' });
+      tick.textContent = formatNumber(value);
+      svg.appendChild(tick);
+    }
+
+    function xFor(index) {
+      if (years.length === 1) return padL + plotW / 2;
+      return padL + (plotW * index) / (years.length - 1);
+    }
+
+    years.forEach(function (year, index) {
+      var x = xFor(index);
+      var label = svgNode('text', {
+        x: x,
+        y: padT + plotH + 21,
+        class: 'chart-axis chart-axis-x',
+        'text-anchor': 'middle'
+      });
+      label.textContent = year;
+      svg.appendChild(label);
+    });
+
+    series.forEach(function (entry) {
+      var points = [];
+
+      entry.values.forEach(function (value, index) {
+        var x = xFor(index);
+        var y = padT + plotH - (value / yMax) * plotH;
+        points.push({ x: x, y: y, value: value, year: years[index] });
+      });
+
+      if (points.length > 1) {
+        var d = points.map(function (point, index) {
+          return (index === 0 ? 'M' : 'L') + point.x.toFixed(1) + ' ' + point.y.toFixed(1);
+        }).join(' ');
+        svg.appendChild(svgNode('path', {
+          d: d,
+          fill: 'none',
+          stroke: entry.color,
+          'stroke-width': 2.2,
+          'stroke-linejoin': 'round',
+          'stroke-linecap': 'round'
+        }));
+      }
+
+      points.forEach(function (point) {
+        var circle = svgNode('circle', {
+          cx: point.x,
+          cy: point.y,
+          r: 3.2,
+          fill: entry.color,
+          stroke: '#ffffff',
+          'stroke-width': 1.4
+        });
+        var pointTitle = svgNode('title', {});
+        pointTitle.textContent = entry.label + ' \u00b7 ' + point.year + ': ' + formatNumber(point.value);
+        circle.appendChild(pointTitle);
+        svg.appendChild(circle);
+      });
+    });
+
+    host.textContent = '';
+    host.appendChild(svg);
+
+    series.forEach(function (entry) {
+      var item = document.createElement('span');
+      item.className = 'chart-legend-item';
+
+      var dot = document.createElement('span');
+      dot.className = 'chart-legend-dot';
+      dot.style.background = entry.color;
+
+      var text = document.createElement('span');
+      text.textContent = entry.label;
+
+      var value = document.createElement('span');
+      value.className = 'chart-legend-value';
+      value.textContent = formatNumber(entry.total);
+
+      item.appendChild(dot);
+      item.appendChild(text);
+      item.appendChild(value);
+      legend.appendChild(item);
+    });
+  }
+
   function renderCharts() {
     var rows = filteredRows();
     renderYearChart(rows);
     renderCategoryChart(rows);
+    renderTrendChart();
   }
 
   /* ---------- Table ---------- */
 
   function applyFilter() {
     var query = $('search').value.trim().toLowerCase();
+    var kecamatan = filterKecamatan();
+    var year = filterYear();
 
     state.filtered = state.rows.reduce(function (acc, row, index) {
-      if (!query) {
-        acc.push(index);
-        return acc;
-      }
-      var match = row.some(function (cell) {
-        return normalize(cell).toLowerCase().indexOf(query) !== -1;
-      });
-      if (match) acc.push(index);
+      if (kecamatan && state.kecamatanCol !== -1 && normalize(row[state.kecamatanCol]) !== kecamatan) return acc;
+      if (year && state.yearCol !== -1 && normalize(row[state.yearCol]) !== year) return acc;
+      if (!matchesQuery(row, query)) return acc;
+      acc.push(index);
       return acc;
     }, []);
 
     if (state.sortCol !== null) sortFiltered();
     state.page = 1;
     renderSummary();
+    renderWilayah();
     renderCharts();
     renderTable();
+    renderMapSection(false);
   }
 
   function sortFiltered() {
@@ -879,7 +1293,7 @@
     tbody.textContent = '';
 
     $('tableMeta').textContent = cols.length + ' dari ' + state.headers.length + ' kolom \u00b7 ' +
-      state.rows.length.toLocaleString('id-ID') + ' baris';
+      state.filtered.length.toLocaleString('id-ID') + ' baris';
 
     if (!cols.length) {
       var notice = document.createElement('tr');
@@ -946,7 +1360,7 @@
       emptyCell.className = 'empty';
       emptyCell.textContent = state.rows.length === 0
         ? 'Tidak ada data.'
-        : 'Tidak ada baris yang cocok dengan pencarian.';
+        : 'Tidak ada baris yang cocok dengan filter.';
       emptyRow.appendChild(emptyCell);
       tbody.appendChild(emptyRow);
     } else {
@@ -1015,11 +1429,11 @@
         reject(new Error('waktu tunggu habis'));
       }, 25000);
 
-      var settle = function (error) {
+      function settle(error) {
         clearTimeout(timer);
         if (error) reject(error);
         else resolve();
-      };
+      }
 
       var existing = document.getElementById('maplibre-js');
       if (existing) {
@@ -1042,42 +1456,76 @@
     });
   }
 
-  function collectKecamatanCounts() {
-    var items = DATASETS.filter(function (ds) { return ds.group === KECAMATAN && ds.path; });
-    var done = 0;
+  function findKecamatanDataset(label) {
+    for (var i = 0; i < DATASETS.length; i++) {
+      if (DATASETS[i].group === KECAMATAN && DATASETS[i].label === label) return DATASETS[i];
+    }
+    return null;
+  }
 
-    function progress() {
-      done++;
-      setMapStatus('Menyiapkan data kecamatan ' + done + ' / ' + items.length + '\u2026');
+  function mapContextAvailable() {
+    if (!state.dataset) return false;
+    if (state.dataset.combined) return state.kecamatanCol !== -1;
+    return state.dataset.group === KECAMATAN && Boolean(COORDS[state.dataset.label]);
+  }
+
+  function mapPoints() {
+    if (!mapContextAvailable()) return [];
+
+    if (!state.dataset.combined) {
+      return [{
+        label: state.dataset.label,
+        count: state.filtered.length,
+        dataset: state.dataset,
+        dim: false
+      }];
     }
 
-    function result(ds, parsed) {
-      return { label: ds.label, dataset: ds, count: Math.max(0, parsed.length - 1) };
-    }
+    var query = $('search').value.trim().toLowerCase();
+    var year = filterYear();
+    var selected = filterKecamatan();
+    var counts = {};
 
-    return Promise.all(items.map(function (ds) {
-      if (kecamatanCache[ds.label]) {
-        progress();
-        return Promise.resolve(result(ds, kecamatanCache[ds.label]));
-      }
-      return fetchText('docs/data/' + ds.path)
-        .then(function (text) {
-          var parsed = parseCSV(text);
-          kecamatanCache[ds.label] = parsed;
-          return result(ds, parsed);
-        })
-        .catch(function () {
-          return { label: ds.label, dataset: ds, count: null };
-        })
-        .then(function (entry) {
-          progress();
-          return entry;
-        });
-    })).then(function (results) {
-      var available = results.filter(function (entry) { return entry.count !== null; });
-      if (!available.length) throw new Error('semua berkas kecamatan gagal dimuat');
-      return results;
+    state.rows.forEach(function (row) {
+      if (year && state.yearCol !== -1 && normalize(row[state.yearCol]) !== year) return;
+      if (!matchesQuery(row, query)) return;
+
+      var name = normalize(row[state.kecamatanCol]);
+      if (!name) return;
+      counts[name] = (counts[name] || 0) + 1;
     });
+
+    return Object.keys(counts).filter(function (name) {
+      return counts[name] > 0;
+    }).map(function (name) {
+      return {
+        label: name,
+        count: counts[name],
+        dataset: findKecamatanDataset(name),
+        dim: Boolean(selected && selected !== name)
+      };
+    }).sort(function (a, b) {
+      return b.count - a.count;
+    });
+  }
+
+  function mapFeatures(points) {
+    return {
+      type: 'FeatureCollection',
+      features: points.filter(function (point) {
+        return COORDS[point.label];
+      }).map(function (point) {
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: COORDS[point.label] },
+          properties: {
+            label: point.label,
+            count: point.count,
+            dim: point.dim
+          }
+        };
+      })
+    };
   }
 
   function radiusStops(max) {
@@ -1113,6 +1561,11 @@
     var host = $('mapLegend');
     host.textContent = '';
 
+    if (!max) {
+      host.textContent = 'Tidak ada catatan pada filter ini.';
+      return;
+    }
+
     var values = [Math.round(max * 0.25), Math.round(max * 0.6), max].filter(function (value, index, list) {
       return value > 0 && list.indexOf(value) === index;
     });
@@ -1146,16 +1599,18 @@
     title.textContent = point.label;
 
     var count = document.createElement('p');
-    count.textContent = formatNumber(point.count) + ' catatan wirausaha';
+    count.textContent = formatNumber(point.count) + ' catatan' +
+      (state.dataset.combined ? ' pada filter tahun & pencarian' : ' pada filter aktif');
 
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'popup-button';
-    button.textContent = 'Lihat tabel \u2192';
+    button.textContent = state.dataset.combined ? 'Filter kecamatan ini' : 'Lihat tabel';
     button.addEventListener('click', function () {
-      var select = $('dataset');
-      select.value = String(DATASETS.indexOf(point.dataset));
-      load(point.dataset);
+      if (state.dataset.combined) {
+        $('kecamatanFilter').value = point.label;
+        applyFilter();
+      }
       $('tableScroll').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
@@ -1165,35 +1620,56 @@
     return content;
   }
 
-  function initMap(results) {
-    if (!window.maplibregl) throw new Error('pustaka peta tidak tersedia');
+  function applyMapData(points, refit) {
+    if (!state.map || state.mapState !== 'ready') return;
 
-    var points = results.filter(function (entry) {
-      return entry.count !== null && COORDS[entry.label];
+    var source = state.map.getSource('kecamatan');
+    if (source) source.setData(mapFeatures(points));
+
+    var max = 0;
+    points.forEach(function (point) {
+      if (point.count > max) max = point.count;
     });
-    if (!points.length) throw new Error('tidak ada titik kecamatan yang dapat dipetakan');
 
-    var missing = results.length - points.length;
-    $('mapWrap').hidden = false;
-    if (missing > 0) {
-      setMapStatus(missing + ' kecamatan tidak dapat dipetakan karena berkas gagal dimuat.');
-    } else {
-      setMapStatus(null);
+    var stops = radiusStops(Math.max(max, 1));
+
+    if (state.map.getLayer('kecamatan-circles')) {
+      state.map.setPaintProperty('kecamatan-circles', 'circle-radius',
+        ['interpolate', ['linear'], ['get', 'count']].concat(stops));
     }
 
-    var max = Math.max.apply(null, points.map(function (point) { return point.count; }));
-    var stops = radiusStops(max);
+    renderMapLegend(max, stops);
 
-    var geojson = {
-      type: 'FeatureCollection',
-      features: points.map(function (point) {
-        return {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: COORDS[point.label] },
-          properties: { label: point.label, count: point.count }
-        };
-      })
-    };
+    if (!refit) return;
+
+    if (state.dataset.combined) {
+      var bounds = new window.maplibregl.LngLatBounds();
+      Object.keys(COORDS).forEach(function (label) { bounds.extend(COORDS[label]); });
+      state.map.fitBounds(bounds, { padding: 55, maxZoom: 12.2, duration: 0 });
+    } else if (COORDS[state.dataset.label]) {
+      state.map.setCenter(COORDS[state.dataset.label]);
+      state.map.setZoom(12.7);
+    }
+  }
+
+  function renderMapSection(refit) {
+    var card = $('mapCard');
+    var available = mapContextAvailable();
+    card.hidden = !available;
+    if (!available) return;
+
+    $('mapDesc').textContent = state.dataset.combined
+      ? 'Total catatan per kecamatan untuk tahun dan pencarian aktif; kecamatan terpilih disorot. Klik gelembung untuk memfilter tabel.'
+      : 'Catatan Kecamatan ' + state.dataset.label + ' pada filter yang aktif.';
+
+    if (state.mapState === 'ready') applyMapData(mapPoints(), refit);
+  }
+
+  function initMap(points) {
+    if (!window.maplibregl) throw new Error('pustaka peta tidak tersedia');
+    if (!points.length) throw new Error('tidak ada catatan pada filter saat ini');
+
+    $('mapWrap').hidden = false;
 
     var map = new window.maplibregl.Map({
       container: 'map',
@@ -1216,7 +1692,9 @@
     });
 
     map.on('load', function () {
-      setMapStatus(null);
+      var geojson = mapFeatures(points);
+      var max = 0;
+      points.forEach(function (point) { if (point.count > max) max = point.count; });
 
       map.addSource('kecamatan', { type: 'geojson', data: geojson });
 
@@ -1225,9 +1703,9 @@
         type: 'circle',
         source: 'kecamatan',
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['get', 'count']].concat(stops),
-          'circle-color': '#0f766e',
-          'circle-opacity': 0.72,
+          'circle-radius': ['interpolate', ['linear'], ['get', 'count']].concat(radiusStops(Math.max(max, 1))),
+          'circle-color': ['case', ['==', ['get', 'dim'], true], '#94a3b8', '#0f766e'],
+          'circle-opacity': ['case', ['==', ['get', 'dim'], true], 0.4, 0.75],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 1.5
         }
@@ -1246,15 +1724,11 @@
           'text-optional': true
         },
         paint: {
-          'text-color': '#1b2733',
+          'text-color': ['case', ['==', ['get', 'dim'], true], '#94a3b8', '#1b2733'],
           'text-halo-color': '#ffffff',
           'text-halo-width': 1.2
         }
       });
-
-      var bounds = new window.maplibregl.LngLatBounds();
-      points.forEach(function (point) { bounds.extend(COORDS[point.label]); });
-      map.fitBounds(bounds, { padding: 55, maxZoom: 12.2, duration: 0 });
 
       map.on('click', 'kecamatan-circles', function (event) {
         var feature = event.features[0];
@@ -1268,7 +1742,7 @@
         });
         if (!point) return;
 
-        new window.maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: '240px' })
+        new window.maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: '250px' })
           .setLngLat(feature.geometry.coordinates)
           .setDOMContent(makePopupContent(point))
           .addTo(map);
@@ -1281,9 +1755,10 @@
         map.getCanvas().style.cursor = '';
       });
 
-      renderMapLegend(max, stops);
       state.mapState = 'ready';
       $('loadMapButton').hidden = true;
+      setMapStatus(null);
+      applyMapData(points, true);
     });
   }
 
@@ -1296,12 +1771,19 @@
     button.textContent = 'Memuat\u2026';
     setMapStatus('Memuat pustaka peta\u2026');
 
+    var points = mapPoints();
+    if (!points.length) {
+      state.mapState = 'idle';
+      button.disabled = false;
+      button.textContent = 'Tampilkan peta';
+      setMapStatus('Tidak ada catatan pada filter saat ini.', true);
+      return;
+    }
+
     loadMapLibre()
       .then(function () {
-        setMapStatus('Menyiapkan data kecamatan\u2026');
-        return collectKecamatanCounts();
+        initMap(points);
       })
-      .then(initMap)
       .catch(function (error) {
         state.mapState = 'error';
         button.disabled = false;
@@ -1371,6 +1853,10 @@
       state.page = 1;
       renderTable();
     });
+
+    $('kecamatanFilter').addEventListener('change', applyFilter);
+    $('yearFilter').addEventListener('change', applyFilter);
+    $('trendCategory').addEventListener('change', renderTrendChart);
 
     $('firstPage').addEventListener('click', function () { goToPage(1); });
     $('prevPage').addEventListener('click', function () { goToPage(state.page - 1); });

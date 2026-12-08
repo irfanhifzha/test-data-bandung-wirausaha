@@ -111,7 +111,11 @@ main {
 }
 
 .field.grow {
-  flex: 1 1 260px;
+  flex: 1 1 220px;
+}
+
+.field[hidden] {
+  display: none;
 }
 
 .field label,
@@ -308,6 +312,75 @@ button:focus-visible {
   color: var(--muted);
 }
 
+/* Wilayah names */
+
+.wilayah-card {
+  padding: 1.05rem 1.1rem;
+  margin-bottom: 0.9rem;
+}
+
+.wilayah-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.1rem;
+  margin-top: 0.75rem;
+}
+
+.wilayah-col h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.chips-scroll {
+  max-height: 150px;
+  overflow: auto;
+  padding-right: 0.25rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font: inherit;
+  font-size: 0.76rem;
+  color: var(--text);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.16rem 0.55rem;
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chip:disabled {
+  cursor: default;
+}
+
+.chip.zero {
+  opacity: 0.5;
+}
+
+.chip-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
 /* Charts */
 
 .charts {
@@ -393,6 +466,57 @@ button:focus-visible {
   text-align: center;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+.chart-wide {
+  grid-column: 1 / -1;
+}
+
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inline-select select {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.78rem;
+  max-width: 18rem;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.1rem 0 0.35rem;
+  font-size: 0.76rem;
+}
+
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.chart-legend-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+.chart-legend-value {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .chart-bars {

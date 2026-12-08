@@ -47,16 +47,19 @@ npx serve .
 ## Fitur
 
 - Dataset **Semua kecamatan (gabungan)** yang menyatukan 26 berkas kecamatan (sekitar 24 ribu baris) dengan kolom seragam: kecamatan, kelurahan, nama pengusaha, jenis usaha, dan tahun. Tersedia juga tiap kecamatan terpisah serta 3 data turunan.
+- Filter **Kecamatan** dan **Tahun** yang otomatis tersembunyi bila dataset hanya punya satu nilai. Filter berlaku untuk kartu ringkasan, grafik, peta, dan tabel.
 - Pemilih kolom: buka menu **Kolom** untuk mencentang field yang ingin ditampilkan. Pilihan disimpan per dataset selama sesi, dengan preset **Semua** dan **Ringkas** (default menyembunyikan kolom kode, ID, dan kolom yang nilainya seragam).
 - Kartu ringkasan: jumlah baris, rentang tahun, jumlah kategori/jenis usaha, dan jumlah kelurahan (atau kecamatan pada data gabungan).
-- Grafik batang jumlah catatan per tahun dan 8 kategori terbanyak, keduanya mengikuti hasil pencarian.
-- Peta sebaran antarkecamatan (MapLibre GL JS + OpenFreeMap, tanpa API key) dengan gelembung berukuran sesuai jumlah catatan; klik gelembung untuk membuka tabel kecamatan tersebut.
+- Panel **Wilayah tercakup** berisi nama semua kecamatan dan kelurahan beserta jumlah catatannya. Klik nama kecamatan untuk memfilter, klik nama kelurahan untuk mencari kelurahan tersebut.
+- Grafik batang jumlah catatan per tahun dan 8 kategori terbanyak, keduanya mengikuti filter yang aktif.
+- Grafik **tren jenis usaha** per tahun: tampilkan 5 jenis usaha teratas, total semua jenis usaha, atau satu jenis usaha tertentu. Tren mengikuti filter lokasi dan pencarian, tetapi sengaja mengabaikan filter tahun agar pola antartahun tetap terlihat.
+- Peta sebaran (MapLibre GL JS + OpenFreeMap, tanpa API key) yang mengikuti konteks dashboard: pada data gabungan, gelembung menunjukkan jumlah catatan per kecamatan untuk tahun dan pencarian aktif, dengan kecamatan terpilih disorot; pada dataset satu kecamatan, peta menampilkan kecamatan itu saja. Klik gelembung untuk memfilter tabel.
 - Pencarian teks di seluruh kolom, termasuk kolom yang sedang disembunyikan.
 - Kolom angka dirata-kanan dan judul kolom dapat diklik untuk mengurutkan.
 - Pilihan 25/50/100/250 baris per halaman, dengan navigasi halaman.
 - Tautan ke berkas CSV asli dan metadata PDF.
 
-Grafik dan tabel bekerja sepenuhnya offline setelah halaman dimuat. Peta memerlukan koneksi internet karena memuat MapLibre dari CDN dan ubin peta OpenFreeMap; jika gagal, bagian peta menampilkan pesan dan bagian lain tetap berfungsi. Tambahkan `#peta` pada URL untuk memuat peta secara otomatis.
+Grafik dan tabel bekerja sepenuhnya offline setelah halaman dimuat. Peta memerlukan koneksi internet karena memuat MapLibre dari CDN dan ubin peta OpenFreeMap; jika gagal, bagian peta menampilkan pesan dan bagian lain tetap berfungsi. Bagian peta disembunyikan untuk dataset pelatihan yang tidak memiliki dimensi kecamatan. Tambahkan `#peta` pada URL untuk memuat peta secara otomatis.
 
 Titik kecamatan pada peta adalah perkiraan pusat kecamatan, bukan batas wilayah resmi.
 
@@ -81,6 +84,6 @@ Daftar dataset memang ditulis manual karena browser tidak dapat membaca isi dire
 
 `app.js` mengambil CSV dengan `fetch`, mem-parse-nya lewat `parseCSV()` (mendukung tanda kutip, kutip ganda, CRLF, dan baris baru di dalam sel), lalu merender ringkasan, grafik SVG, tabel, filter, dan pagination di sisi klien. Seluruh data diproses di browser; tidak ada backend.
 
-Dataset gabungan dimuat dengan mengambil 26 CSV kecamatan secara paralel, lalu setiap baris dipetakan ke kolom seragam. Hasilnya disimpan di cache agar peta dan perpindahan dataset tidak mengunduh ulang.
+Dataset gabungan dimuat dengan mengambil 26 CSV kecamatan secara paralel, lalu setiap baris dipetakan ke kolom seragam. Hasilnya disimpan di cache agar perpindahan dataset tidak mengunduh ulang.
 
-Peta dimuat hanya saat diminta. `app.js` menyuntikkan pustaka MapLibre, memakai data kecamatan yang sudah di-cache (atau mengunduhnya bila perlu), menghitung jumlah catatan per kecamatan, lalu menggambarnya sebagai gelembung di atas gaya peta OpenFreeMap `liberty`.
+Filter lokasi, tahun, dan pencarian diterapkan pada satu jalur (`applyFilter`), lalu kartu ringkasan, panel wilayah, grafik, tabel, dan data peta dirender ulang dari hasil filter tersebut. Peta dimuat hanya saat diminta; `app.js` menyuntikkan pustaka MapLibre dan menggambar gelembung dari data yang sudah ada di browser, tanpa mengunduh berkas tambahan.
