@@ -3,195 +3,284 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#0f766e">
   <title>Dashboard Wirausaha Baru Kota Bandung</title>
-  <meta name="description" content="Dashboard data wirausaha baru dan pelatihan kewirausahaan Kota Bandung: ringkasan, grafik, peta sebaran kecamatan, dan tabel data.">
+  <meta name="description" content="Dashboard interaktif Open Data wirausaha baru dan pelatihan kewirausahaan Kota Bandung: ringkasan, grafik tren, peta sebaran, dan eksplorasi tabel.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <div>
+      <div class="brand">
         <p class="eyebrow">Open Data &middot; Kota Bandung</p>
-        <h1>Dashboard Wirausaha Baru</h1>
-        <p class="lede">Ringkasan dan eksplorasi data wirausaha baru serta pelatihan kewirausahaan Kota Bandung.</p>
+        <h1>Wirausaha Baru Kota Bandung</h1>
+        <p class="lede">Eksplorasi data terpadu 26 kecamatan &amp; pelatihan kewirausahaan (2017&ndash;2025).</p>
       </div>
-      <p class="topbar-source">Sumber: berkas CSV Open Data Kota Bandung</p>
+      <div class="topbar-actions">
+        <div class="dataset-switch" role="group" aria-label="Pilih dataset">
+          <button type="button" class="switch-btn is-active" data-dataset="wirausaha">Wirausaha Baru</button>
+          <button type="button" class="switch-btn" data-dataset="pelatihan_dasar">Pelatihan Dasar</button>
+          <button type="button" class="switch-btn" data-dataset="pelatihan_masyarakat">Pelatihan Masyarakat</button>
+        </div>
+        <button id="openSourcesBtn" type="button" class="ghost small">Sumber &amp; Kualitas Data</button>
+      </div>
     </div>
   </header>
 
   <main class="wrap">
-    <section class="controls card" aria-label="Kontrol data">
-      <div class="field">
-        <label for="dataset">Dataset</label>
-        <select id="dataset"></select>
+    <section class="filter-bar card" aria-label="Filter data">
+      <div class="filter-primary">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <input id="search" type="search" placeholder="Cari pengusaha, jenis usaha, kelurahan&hellip;" autocomplete="off">
+          <button id="clearSearchBtn" type="button" class="icon-clear" aria-label="Hapus pencarian" hidden>&times;</button>
+        </div>
+        <button id="mobileFilterToggle" type="button" class="ghost filter-toggle" aria-expanded="false" aria-controls="filterControls">
+          <span>Filter</span>
+          <span id="mobileFilterCount" class="pill" hidden>0</span>
+        </button>
       </div>
-      <div class="field" id="kecamatanField" hidden>
-        <label for="kecamatanFilter">Kecamatan</label>
-        <select id="kecamatanFilter"></select>
+
+      <div id="filterControls" class="filter-controls">
+        <div class="field" id="kecamatanField">
+          <label for="kecamatanFilter">Kecamatan</label>
+          <select id="kecamatanFilter"></select>
+        </div>
+        <div class="field" id="kelurahanField">
+          <label for="kelurahanFilter">Kelurahan</label>
+          <select id="kelurahanFilter"></select>
+        </div>
+        <div class="field" id="sektorField">
+          <label for="sektorFilter">Sektor Usaha</label>
+          <select id="sektorFilter"></select>
+        </div>
+        <div class="field" id="yearField">
+          <label for="yearFilter">Tahun</label>
+          <select id="yearFilter"></select>
+        </div>
+        <label id="dedupeWrap" class="toggle-pill" title="Sembunyikan catatan duplikat identik (kecamatan, kelurahan, nama, jenis usaha, dan tahun yang sama)">
+          <input id="dedupeToggle" type="checkbox" checked>
+          <span>Tanpa duplikat</span>
+          <span id="dedupeBadge" class="pill">0</span>
+        </label>
+        <button id="clearFilters" type="button" class="ghost small reset-btn" hidden>Reset filter</button>
       </div>
-      <div class="field" id="yearField" hidden>
-        <label for="yearFilter">Tahun</label>
-        <select id="yearFilter"></select>
-      </div>
-      <div class="field grow">
-        <label for="search">Cari</label>
-        <input id="search" type="search" placeholder="Cari pengusaha, jenis usaha, kelurahan&hellip;" autocomplete="off">
-      </div>
-      <div class="field">
-        <span class="field-label" id="columnLabel">Kolom</span>
-        <div class="dropdown" id="columnDropdown">
-          <button id="columnButton" type="button" class="select-button" aria-haspopup="true" aria-expanded="false" aria-labelledby="columnLabel">
-            <span>Pilih kolom</span>
-            <span id="columnCount" class="pill">0/0</span>
-          </button>
-          <div id="columnPanel" class="dropdown-panel" hidden>
-            <div class="dropdown-actions">
-              <button id="columnsAll" type="button" class="link-button">Semua</button>
-              <button id="columnsDefault" type="button" class="link-button">Ringkas</button>
+
+      <div id="activeFilters" class="active-filters" hidden></div>
+    </section>
+
+    <section id="summary" class="summary" aria-label="Ringkasan utama"></section>
+
+    <div class="tabs-bar">
+      <nav class="view-tabs" role="tablist" aria-label="Tampilan dashboard">
+        <button type="button" role="tab" id="tabOverview" class="view-tab is-active" aria-selected="true" aria-controls="panelOverview" data-tab="overview">
+          Ringkasan &amp; Grafik
+        </button>
+        <button type="button" role="tab" id="tabMap" class="view-tab" aria-selected="false" aria-controls="panelMap" data-tab="map">
+          Peta &amp; Wilayah
+        </button>
+        <button type="button" role="tab" id="tabTable" class="view-tab" aria-selected="false" aria-controls="panelTable" data-tab="table">
+          <span>Tabel Data</span>
+          <span id="tabTableCount" class="pill">0</span>
+        </button>
+      </nav>
+    </div>
+
+    <div id="loadingBanner" class="status-card card">Memuat data&hellip;</div>
+
+    <section id="panelOverview" class="tab-panel" role="tabpanel" aria-labelledby="tabOverview" hidden>
+      <div class="charts-grid">
+        <article class="card chart-card">
+          <header class="chart-head">
+            <div>
+              <h2 id="yearChartTitle">Catatan per Tahun</h2>
+              <p id="yearChartSub" class="chart-sub"></p>
             </div>
-            <div id="columnList" class="column-list"></div>
+            <span class="chart-hint">Klik batang untuk filter tahun</span>
+          </header>
+          <div id="yearChart" class="chart-box"></div>
+        </article>
+
+        <article class="card chart-card">
+          <header class="chart-head">
+            <div>
+              <h2 id="categoryChartTitle">Distribusi Sektor Usaha</h2>
+              <p id="categoryChartSub" class="chart-sub"></p>
+            </div>
+            <div id="categoryModeToggle" class="mini-switch" role="group" aria-label="Mode kategori">
+              <button type="button" class="mini-btn is-active" data-cat-mode="sektor">Sektor</button>
+              <button type="button" class="mini-btn" data-cat-mode="jenis">Jenis Detail</button>
+            </div>
+          </header>
+          <div id="categorySearchWrap" class="inline-search" hidden>
+            <input id="categorySearch" type="search" placeholder="Filter daftar jenis usaha&hellip;" autocomplete="off">
           </div>
-        </div>
-      </div>
-      <div class="field">
-        <label for="perPage">Baris per halaman</label>
-        <select id="perPage">
-          <option value="25">25</option>
-          <option value="50" selected>50</option>
-          <option value="100">100</option>
-          <option value="250">250</option>
-        </select>
-      </div>
-    </section>
+          <div id="categoryChart" class="chart-bars"></div>
+        </article>
 
-    <section class="dataset-info" aria-live="polite">
-      <h2 id="datasetTitle">&nbsp;</h2>
-      <p id="datasetMeta" class="dataset-meta"></p>
-    </section>
+        <article id="kecamatanChartCard" class="card chart-card chart-wide">
+          <header class="chart-head">
+            <div>
+              <h2>Sebaran per Kecamatan</h2>
+              <p id="kecamatanChartSub" class="chart-sub"></p>
+            </div>
+            <div class="mini-switch" role="group" aria-label="Urutan kecamatan">
+              <button type="button" class="mini-btn is-active" data-kec-sort="count">Terbanyak</button>
+              <button type="button" class="mini-btn" data-kec-sort="alpha">A&ndash;Z</button>
+            </div>
+          </header>
+          <div id="kecamatanChart" class="kecamatan-bars"></div>
+        </article>
 
-    <section id="summary" class="summary" aria-label="Ringkasan dataset"></section>
-
-    <section id="wilayahCard" class="card wilayah-card" aria-label="Wilayah tercakup" hidden>
-      <div class="section-head">
-        <div>
-          <h3>Wilayah tercakup</h3>
-          <p id="wilayahSub" class="section-desc"></p>
-        </div>
-        <button id="clearFilters" class="ghost small" type="button" title="Hapus pencarian, filter kecamatan, dan filter tahun" hidden>Reset filter</button>
-      </div>
-      <div class="wilayah-grid">
-        <div class="wilayah-col">
-          <h4><span>Kecamatan</span></h4>
-          <div id="kecamatanChips" class="chips"></div>
-        </div>
-        <div class="wilayah-col">
-          <h4>
-            <span>Kelurahan</span>
-            <button id="showAllKelurahan" class="link-button" type="button" title="Tampilkan kelurahan dari semua kecamatan" hidden>Semua kelurahan</button>
-          </h4>
-          <div id="kelurahanChips" class="chips chips-scroll"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="charts" aria-label="Grafik dataset">
-      <article class="card chart-card">
-        <header class="chart-head">
-          <h3>Catatan per tahun</h3>
-          <p id="yearChartSub" class="chart-sub"></p>
-        </header>
-        <div id="yearChart" class="chart chart-year"></div>
-      </article>
-
-      <article class="card chart-card">
-        <header class="chart-head">
-          <h3 id="categoryChartTitle">Kategori terbanyak</h3>
-          <p id="categoryChartSub" class="chart-sub"></p>
-        </header>
-        <div id="categoryChart" class="chart chart-bars"></div>
-      </article>
-
-      <article class="card chart-card chart-wide">
-        <header class="chart-head">
-          <div>
-            <h3 id="trendChartTitle">Tren jenis usaha</h3>
-            <p id="trendChartSub" class="chart-sub"></p>
-          </div>
-          <div class="trend-picker">
-            <span class="field-label">Tampilkan</span>
-            <div class="dropdown" id="trendDropdown">
-              <button id="trendButton" class="select-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Pilih kategori tren">
-                <span>Kategori</span>
-                <span id="trendCount" class="pill">0</span>
-              </button>
-              <div id="trendPanel" class="dropdown-panel trend-panel" hidden>
-                <input id="trendSearch" type="search" placeholder="Cari kategori&hellip;" autocomplete="off">
-                <div class="dropdown-actions">
-                  <button id="trendTop" type="button" class="link-button">5 teratas</button>
-                  <button id="trendNone" type="button" class="link-button">Kosongkan</button>
+        <article id="trendCard" class="card chart-card chart-wide">
+          <header class="chart-head">
+            <div>
+              <h2 id="trendChartTitle">Tren Pertumbuhan Antartahun</h2>
+              <p id="trendChartSub" class="chart-sub"></p>
+            </div>
+            <div class="trend-controls">
+              <div id="trendModeSwitch" class="mini-switch" role="group" aria-label="Basis tren">
+                <button type="button" class="mini-btn is-active" data-trend-mode="sektor">Per Sektor</button>
+                <button type="button" class="mini-btn" data-trend-mode="kecamatan">Top 5 Kecamatan</button>
+                <button type="button" class="mini-btn" data-trend-mode="jenis">Pilih Jenis</button>
+              </div>
+              <div class="dropdown" id="trendDropdown" hidden>
+                <button id="trendButton" class="select-button small" type="button" aria-haspopup="true" aria-expanded="false">
+                  <span>Pilih</span>
+                  <span id="trendCount" class="pill">0</span>
+                </button>
+                <div id="trendPanel" class="dropdown-panel trend-panel" hidden>
+                  <input id="trendSearch" type="search" placeholder="Cari jenis usaha&hellip;" autocomplete="off">
+                  <div class="dropdown-actions">
+                    <button id="trendTop" type="button" class="link-button">5 teratas</button>
+                    <button id="trendNone" type="button" class="link-button">Kosongkan</button>
+                  </div>
+                  <div id="trendList" class="column-list trend-list"></div>
                 </div>
-                <div id="trendList" class="column-list trend-list"></div>
               </div>
             </div>
+          </header>
+          <div id="trendLegend" class="chart-legend"></div>
+          <div id="trendChart" class="chart-box"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="panelMap" class="tab-panel" role="tabpanel" aria-labelledby="tabMap" hidden>
+      <div class="map-layout">
+        <article class="card map-panel">
+          <header class="section-head">
+            <div>
+              <h2>Peta Sebaran Kecamatan</h2>
+              <p id="mapDesc" class="section-desc">Klik gelembung kecamatan untuk melihat detail dan memfilter data.</p>
+            </div>
+            <button id="reloadMapBtn" type="button" class="ghost small" hidden>Muat ulang peta</button>
+          </header>
+          <p id="mapStatus" class="map-status" hidden></p>
+          <div id="mapWrap" class="map-wrap">
+            <div id="map" class="map"></div>
+            <div id="mapLegend" class="map-legend" aria-hidden="true"></div>
           </div>
-        </header>
-        <div id="trendLegend" class="chart-legend"></div>
-        <div id="trendChart" class="chart chart-trend"></div>
+          <p class="map-note">Posisi titik adalah perkiraan pusat kecamatan. Peta: &copy; OpenFreeMap, &copy; OpenMapTiles, &copy; OpenStreetMap contributors.</p>
+        </article>
+
+        <article class="card wilayah-panel">
+          <header class="section-head">
+            <div>
+              <h2 id="wilayahListTitle">Daftar Wilayah</h2>
+              <p id="wilayahSub" class="section-desc"></p>
+            </div>
+          </header>
+          <div class="inline-search">
+            <input id="wilayahSearch" type="search" placeholder="Cari kecamatan atau kelurahan&hellip;" autocomplete="off">
+          </div>
+          <div id="wilayahList" class="wilayah-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="panelTable" class="tab-panel" role="tabpanel" aria-labelledby="tabTable" hidden>
+      <article class="card table-card">
+        <div class="table-toolbar">
+          <div>
+            <h2>Eksplorasi Data</h2>
+            <p id="tableMeta" class="table-meta"></p>
+          </div>
+          <div class="table-actions">
+            <div class="dropdown" id="columnDropdown">
+              <button id="columnButton" type="button" class="select-button small" aria-haspopup="true" aria-expanded="false">
+                <span>Kolom</span>
+                <span id="columnCount" class="pill">0/0</span>
+              </button>
+              <div id="columnPanel" class="dropdown-panel right" hidden>
+                <div class="dropdown-actions">
+                  <button id="columnsAll" type="button" class="link-button">Semua</button>
+                  <button id="columnsDefault" type="button" class="link-button">Ringkas</button>
+                </div>
+                <div id="columnList" class="column-list"></div>
+              </div>
+            </div>
+            <select id="perPage" class="compact-select" aria-label="Baris per halaman">
+              <option value="25">25 / hal</option>
+              <option value="50" selected>50 / hal</option>
+              <option value="100">100 / hal</option>
+              <option value="250">250 / hal</option>
+            </select>
+            <button id="exportCsvBtn" type="button" class="primary small">Ekspor CSV</button>
+          </div>
+        </div>
+
+        <div id="mobileSortBar" class="mobile-sort-bar">
+          <label for="mobileSortSelect">Urutkan:</label>
+          <select id="mobileSortSelect" class="compact-select"></select>
+          <button id="mobileSortDir" type="button" class="ghost small" aria-label="Ubah arah urutan">&uarr; Naik</button>
+        </div>
+
+        <div id="tableScroll" class="table-scroll">
+          <table id="dataTable">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div id="mobileCardList" class="mobile-card-list"></div>
+
+        <footer id="pager" class="pager" hidden>
+          <p id="pageInfo" class="page-info"></p>
+          <div class="pager-buttons">
+            <button id="firstPage" type="button" class="ghost" aria-label="Halaman pertama">&laquo; Awal</button>
+            <button id="prevPage" type="button" class="ghost" aria-label="Halaman sebelumnya">&lsaquo; Sblm</button>
+            <button id="nextPage" type="button" class="ghost" aria-label="Halaman berikutnya">Lanjut &rsaquo;</button>
+            <button id="lastPage" type="button" class="ghost" aria-label="Halaman terakhir">Akhir &raquo;</button>
+          </div>
+        </footer>
       </article>
-    </section>
-
-    <section id="mapCard" class="card map-card" aria-label="Peta sebaran kecamatan">
-      <div class="section-head">
-        <div>
-          <h3>Peta sebaran</h3>
-          <p id="mapDesc" class="section-desc">Peta belum dimuat. Klik "Tampilkan peta" untuk melihat sebaran per kecamatan sesuai filter aktif.</p>
-        </div>
-        <button id="loadMapButton" class="primary" type="button">Tampilkan peta</button>
-      </div>
-      <p id="mapStatus" class="map-status">Peta memerlukan koneksi internet (MapLibre + OpenFreeMap).</p>
-      <div id="mapWrap" class="map-wrap" hidden>
-        <div id="map" class="map"></div>
-        <div id="mapLegend" class="map-legend" aria-hidden="true"></div>
-      </div>
-      <p class="map-note">Posisi titik adalah perkiraan pusat kecamatan. Peta: &copy; OpenFreeMap, &copy; OpenMapTiles, &copy; OpenStreetMap contributors.</p>
-    </section>
-
-    <section class="card table-card">
-      <div class="table-toolbar">
-        <h3 class="table-title">Data</h3>
-        <p id="tableMeta" class="table-meta"></p>
-      </div>
-
-      <div id="status" class="status">Memuat data&hellip;</div>
-
-      <div id="tableScroll" class="table-scroll" hidden>
-        <table id="dataTable">
-          <thead></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-
-      <footer id="pager" class="pager" hidden>
-        <p id="pageInfo" class="page-info"></p>
-        <div class="pager-buttons">
-          <button id="firstPage" type="button" class="ghost" aria-label="Halaman pertama">&laquo; Awal</button>
-          <button id="prevPage" type="button" class="ghost" aria-label="Halaman sebelumnya">&lsaquo; Sebelumnya</button>
-          <button id="nextPage" type="button" class="ghost" aria-label="Halaman berikutnya">Berikutnya &rsaquo;</button>
-          <button id="lastPage" type="button" class="ghost" aria-label="Halaman terakhir">Akhir &raquo;</button>
-        </div>
-      </footer>
     </section>
   </main>
 
+  <div id="chartTooltip" class="chart-tooltip" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="sourcesModal" class="modal" aria-labelledby="sourcesModalTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="sourcesModalTitle">Sumber &amp; Kualitas Data</h2>
+        <p class="section-desc">Ringkasan pembersihan duplikat serta tautan berkas CSV dan metadata PDF asli Open Data Kota Bandung.</p>
+      </div>
+      <button id="closeSourcesBtn" type="button" class="ghost small" aria-label="Tutup">&times; Tutup</button>
+    </div>
+    <div id="sourcesBody" class="modal-body"></div>
+  </dialog>
+
   <footer class="site-footer">
-    <div class="wrap">
-      <p id="sourceLine"></p>
-      <p class="muted">Situs statis tanpa server. Peta memerlukan koneksi internet; grafik dan tabel tetap bekerja tanpa jaringan.</p>
+    <div class="wrap footer-inner">
+      <p>Sumber: Portal Open Data Kota Bandung (berkas CSV &amp; metadata PDF di <code>docs/data/</code>).</p>
+      <p class="muted">Dashboard statis tanpa server. Grafik &amp; tabel bekerja offline; peta memerlukan koneksi internet.</p>
     </div>
   </footer>
 
-  <script src="assets/csv.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>
