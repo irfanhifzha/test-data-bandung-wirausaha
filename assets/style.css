@@ -1291,15 +1291,77 @@ table {
   font-size: 0.84rem;
 }
 
-thead th {
+thead {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
+}
+
+thead th {
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
   padding: 0;
   text-align: left;
   white-space: nowrap;
+}
+
+thead tr.col-filter-row th {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-strong);
+  padding: 0.35rem 0.5rem;
+}
+
+.col-filter-input,
+.col-filter-select {
+  width: 100%;
+  min-width: 6.2rem;
+  font: inherit;
+  font-size: 0.76rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.col-filter-input.is-active,
+.col-filter-select.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mobile-col-filter-btn {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mobile-col-filters {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.65rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-col-filters.is-open {
+  display: grid;
+}
+
+.mobile-col-filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.mobile-col-filter-item label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 thead th.sorted {
@@ -1820,6 +1882,7 @@ td.empty {
     display: none;
   }
 
+  .mobile-col-filter-btn,
   .mobile-sort-bar,
   .mobile-card-list {
     display: flex;

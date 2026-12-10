@@ -210,6 +210,11 @@
             <p id="tableMeta" class="table-meta"></p>
           </div>
           <div class="table-actions">
+            <button id="clearColFiltersBtn" type="button" class="ghost small" hidden>Reset filter kolom</button>
+            <button id="toggleColFilterBtn" type="button" class="ghost small mobile-col-filter-btn" aria-expanded="false" aria-controls="mobileColFilters">
+              <span>Filter Kolom</span>
+              <span id="colFilterBadge" class="pill" hidden>0</span>
+            </button>
             <div class="dropdown" id="columnDropdown">
               <button id="columnButton" type="button" class="select-button small" aria-haspopup="true" aria-expanded="false">
                 <span>Kolom</span>
@@ -232,6 +237,8 @@
             <button id="exportCsvBtn" type="button" class="primary small">Ekspor CSV</button>
           </div>
         </div>
+
+        <div id="mobileColFilters" class="mobile-col-filters"></div>
 
         <div id="mobileSortBar" class="mobile-sort-bar">
           <label for="mobileSortSelect">Urutkan:</label>

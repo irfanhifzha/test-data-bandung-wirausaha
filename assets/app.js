@@ -29,12 +29,12 @@
       metricUnit: 'catatan',
       hasMap: true,
       columns: [
-        { key: 'kecamatan', label: 'Kecamatan', defaultVisible: true },
-        { key: 'kelurahan', label: 'Kelurahan', defaultVisible: true },
-        { key: 'nama_pengusaha', label: 'Nama Pengusaha', defaultVisible: true },
-        { key: 'jenis_usaha', label: 'Jenis Usaha', defaultVisible: true },
-        { key: 'sektor', label: 'Sektor', defaultVisible: true },
-        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true }
+        { key: 'kecamatan', label: 'Kecamatan', defaultVisible: true, filterType: 'select' },
+        { key: 'kelurahan', label: 'Kelurahan', defaultVisible: true, filterType: 'select' },
+        { key: 'nama_pengusaha', label: 'Nama Pengusaha', defaultVisible: true, filterType: 'text' },
+        { key: 'jenis_usaha', label: 'Jenis Usaha', defaultVisible: true, filterType: 'text', datalist: true },
+        { key: 'sektor', label: 'Sektor', defaultVisible: true, filterType: 'select' },
+        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true, filterType: 'select' }
       ]
     },
     pelatihan_dasar: {
@@ -46,10 +46,10 @@
       categoryKey: 'pelatihan',
       hasMap: false,
       columns: [
-        { key: 'pelatihan', label: 'Pelatihan Dasar', defaultVisible: true },
-        { key: 'jumlah', label: 'Jumlah WUB', numeric: true, defaultVisible: true },
-        { key: 'satuan', label: 'Satuan', defaultVisible: false },
-        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true }
+        { key: 'pelatihan', label: 'Pelatihan Dasar', defaultVisible: true, filterType: 'select' },
+        { key: 'jumlah', label: 'Jumlah WUB', numeric: true, defaultVisible: true, filterType: 'number' },
+        { key: 'satuan', label: 'Satuan', defaultVisible: false, filterType: 'select' },
+        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true, filterType: 'select' }
       ]
     },
     pelatihan_masyarakat: {
@@ -61,13 +61,13 @@
       categoryKey: 'jenis',
       hasMap: false,
       columns: [
-        { key: 'bidang', label: 'Bidang Pelatihan', defaultVisible: false },
-        { key: 'jenis', label: 'Jenis Pelatihan', defaultVisible: true },
-        { key: 'lokasi', label: 'Lokasi', defaultVisible: true },
-        { key: 'lembaga', label: 'Lembaga Kerjasama', defaultVisible: true },
-        { key: 'jumlah', label: 'Jumlah Peserta', numeric: true, defaultVisible: true },
-        { key: 'satuan', label: 'Satuan', defaultVisible: false },
-        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true }
+        { key: 'bidang', label: 'Bidang Pelatihan', defaultVisible: false, filterType: 'select' },
+        { key: 'jenis', label: 'Jenis Pelatihan', defaultVisible: true, filterType: 'text' },
+        { key: 'lokasi', label: 'Lokasi', defaultVisible: true, filterType: 'text' },
+        { key: 'lembaga', label: 'Lembaga Kerjasama', defaultVisible: true, filterType: 'text' },
+        { key: 'jumlah', label: 'Jumlah Peserta', numeric: true, defaultVisible: true, filterType: 'number' },
+        { key: 'satuan', label: 'Satuan', defaultVisible: false, filterType: 'select' },
+        { key: 'tahun', label: 'Tahun', numeric: true, defaultVisible: true, filterType: 'select' }
       ]
     }
   };
@@ -82,6 +82,8 @@
     tab: 'overview',
     rows: [],
     filtered: [],
+    tableFiltered: [],
+    colFilters: {},
     meta: null,
     sources: [],
     pelatihanInfo: null,
@@ -273,6 +275,7 @@
     state.page = 1;
     state.sortKey = null;
     state.sortDir = 1;
+    state.colFilters = {};
     state.hiddenSeries = {};
     state.categorySearch = '';
     $('categorySearch').value = '';
@@ -492,16 +495,14 @@
       if (matchesFilters(state.rows[i], false)) out.push(state.rows[i]);
     }
     state.filtered = out;
-    if (state.sortKey) sortFiltered();
-    state.page = 1;
 
-    $('tabTableCount').textContent = fmtCompact(out.length);
     renderActiveFilterChips();
     renderSummary();
     renderOverviewCharts();
     renderWilayahList();
     updateMapIfReady();
-    renderTableView();
+    renderTableStructure();
+    applyColumnFilters();
     writeUrlState();
   }
 
@@ -1777,7 +1778,8 @@
         if (!cb.checked && pos !== -1) state.visibleCols.splice(pos, 1);
         state.columnPrefs[colKey()] = state.visibleCols.slice();
         updateColumnCount();
-        renderTableView();
+        renderTableStructure();
+        renderTableBody();
       });
       var txt = document.createElement('span');
       txt.textContent = col.label;
@@ -1804,13 +1806,98 @@
     $('mobileSortDir').textContent = state.sortDir === 1 ? '\u2191 Naik' : '\u2193 Turun';
   }
 
+  function matchesNumberExpr(rawVal, expr) {
+    var s = norm(expr);
+    if (!s) return true;
+    var n = Number(rawVal);
+    if (!isFinite(n)) return false;
+
+    var range = s.match(/^(\d+(?:\.\d+)?)\s*(?:-|\.\.)\s*(\d+(?:\.\d+)?)$/);
+    if (range) return n >= Number(range[1]) && n <= Number(range[2]);
+
+    var cmp = s.match(/^(>=|<=|>|<|=)\s*(\d+(?:\.\d+)?)$/);
+    if (cmp) {
+      var target = Number(cmp[2]);
+      if (cmp[1] === '>=') return n >= target;
+      if (cmp[1] === '<=') return n <= target;
+      if (cmp[1] === '>') return n > target;
+      if (cmp[1] === '<') return n < target;
+      return n === target;
+    }
+
+    if (/^\d+(?:\.\d+)?$/.test(s)) return n === Number(s);
+    if (/^(>=|<=|>|<|=|\d+\s*(?:-|\.\.))$/.test(s)) return true;
+    return String(rawVal).indexOf(s) !== -1;
+  }
+
+  function activeColFilterCount() {
+    return Object.keys(state.colFilters).filter(function (k) {
+      return state.colFilters[k] !== '' && state.colFilters[k] != null;
+    }).length;
+  }
+
+  function updateColFilterIndicators() {
+    var count = activeColFilterCount();
+    $('clearColFiltersBtn').hidden = count === 0;
+    var badge = $('colFilterBadge');
+    badge.hidden = count === 0;
+    badge.textContent = String(count);
+
+    document.querySelectorAll('[data-col-filter]').forEach(function (el) {
+      var k = el.getAttribute('data-col-filter');
+      var val = state.colFilters[k] || '';
+      if (el.value !== val) el.value = val;
+      el.classList.toggle('is-active', Boolean(val));
+    });
+  }
+
+  function applyColumnFilters() {
+    var activeKeys = Object.keys(state.colFilters).filter(function (k) {
+      return state.colFilters[k] !== '' && state.colFilters[k] != null;
+    });
+
+    if (!activeKeys.length) {
+      state.tableFiltered = state.filtered.slice();
+    } else {
+      var colMap = {};
+      schema().columns.forEach(function (c) { colMap[c.key] = c; });
+
+      state.tableFiltered = state.filtered.filter(function (row) {
+        for (var i = 0; i < activeKeys.length; i++) {
+          var key = activeKeys[i];
+          var expr = state.colFilters[key];
+          var def = colMap[key];
+          var raw = row[key];
+          if (def && def.filterType === 'select') {
+            if (expr === '__empty__') {
+              if (norm(raw) !== '') return false;
+            } else if (norm(raw) !== expr) {
+              return false;
+            }
+          } else if (def && def.filterType === 'number') {
+            if (!matchesNumberExpr(raw, expr)) return false;
+          } else {
+            if (String(raw || '').toLowerCase().indexOf(String(expr).toLowerCase()) === -1) return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    if (state.sortKey) sortFiltered();
+    state.page = 1;
+    $('tabTableCount').textContent = fmtCompact(state.tableFiltered.length);
+    updateColFilterIndicators();
+    renderTableBody();
+  }
+
   function sortFiltered() {
     var key = state.sortKey;
     var dir = state.sortDir;
     var colDef = schema().columns.filter(function (c) { return c.key === key; })[0];
     var isNum = colDef && colDef.numeric;
 
-    state.filtered.sort(function (a, b) {
+    state.tableFiltered.sort(function (a, b) {
       var va = a[key];
       var vb = b[key];
       if (!va && !vb) return 0;
@@ -1821,20 +1908,200 @@
     });
   }
 
-  function renderTableView() {
+  function distinctColumnInfo(key) {
+    var seen = {};
+    var values = [];
+    var hasEmpty = false;
+    var counts = {};
+    for (var i = 0; i < state.filtered.length; i++) {
+      var v = norm(state.filtered[i][key]);
+      if (!v) {
+        hasEmpty = true;
+        continue;
+      }
+      counts[v] = (counts[v] || 0) + 1;
+      if (!seen[v]) {
+        seen[v] = true;
+        values.push(v);
+      }
+    }
+    values.sort(function (a, b) {
+      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    });
+    return { values: values, hasEmpty: hasEmpty, counts: counts };
+  }
+
+  function buildColumnFilterControl(col, distinctCache) {
+    var currentVal = state.colFilters[col.key] || '';
+
+    if (col.filterType === 'select') {
+      var info = distinctCache[col.key] || distinctColumnInfo(col.key);
+      var select = document.createElement('select');
+      select.className = 'col-filter-select' + (currentVal ? ' is-active' : '');
+      select.setAttribute('data-col-filter', col.key);
+      select.setAttribute('aria-label', 'Filter ' + col.label);
+
+      var allOpt = document.createElement('option');
+      allOpt.value = '';
+      allOpt.textContent = 'Semua (' + info.values.length + ')';
+      select.appendChild(allOpt);
+
+      if (info.hasEmpty) {
+        var emptyOpt = document.createElement('option');
+        emptyOpt.value = '__empty__';
+        emptyOpt.textContent = '(Kosong)';
+        select.appendChild(emptyOpt);
+      }
+
+      info.values.forEach(function (val) {
+        var opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = val;
+        select.appendChild(opt);
+      });
+
+      if (currentVal && info.values.indexOf(currentVal) === -1 && currentVal !== '__empty__') {
+        state.colFilters[col.key] = '';
+      }
+      select.value = state.colFilters[col.key] || '';
+
+      select.addEventListener('change', function () {
+        state.colFilters[col.key] = select.value;
+        applyColumnFilters();
+      });
+      return select;
+    }
+
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'col-filter-input' + (currentVal ? ' is-active' : '');
+    input.setAttribute('data-col-filter', col.key);
+    input.setAttribute('aria-label', 'Filter ' + col.label);
+    input.autocomplete = 'off';
+    input.placeholder = col.filterType === 'number' ? 'cth: >=50, 20-50' : 'Cari ' + col.label.toLowerCase() + '\u2026';
+    input.value = currentVal;
+
+    if (col.datalist) {
+      var dlId = 'dl-' + col.key;
+      var dl = document.getElementById(dlId);
+      if (!dl) {
+        dl = document.createElement('datalist');
+        dl.id = dlId;
+        document.body.appendChild(dl);
+      }
+      if (!dl.dataset.builtFor || dl.dataset.builtFor !== state.datasetId + ':' + state.filtered.length) {
+        dl.textContent = '';
+        var dInfo = distinctCache[col.key] || distinctColumnInfo(col.key);
+        Object.keys(dInfo.counts).sort(function (a, b) {
+          return dInfo.counts[b] - dInfo.counts[a];
+        }).slice(0, 80).forEach(function (v) {
+          var o = document.createElement('option');
+          o.value = v;
+          dl.appendChild(o);
+        });
+        dl.dataset.builtFor = state.datasetId + ':' + state.filtered.length;
+      }
+      input.setAttribute('list', dlId);
+    }
+
+    var timer = null;
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        state.colFilters[col.key] = input.value.trim();
+        applyColumnFilters();
+      }, 120);
+    });
+
+    return input;
+  }
+
+  function renderTableStructure() {
     var cols = schema().columns.filter(function (c) { return state.visibleCols.indexOf(c.key) !== -1; });
-    var total = state.filtered.length;
+    var thead = $('dataTable').querySelector('thead');
+    var mobileHost = $('mobileColFilters');
+    thead.textContent = '';
+    mobileHost.textContent = '';
+
+    if (!cols.length) return;
+
+    var distinctCache = {};
+    cols.forEach(function (col) {
+      if (col.filterType === 'select' || col.datalist) {
+        distinctCache[col.key] = distinctColumnInfo(col.key);
+      }
+    });
+
+    // Sortable header row
+    var hr = document.createElement('tr');
+    cols.forEach(function (col) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      if (col.numeric) th.classList.add('num');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sort';
+      btn.textContent = col.label;
+      if (state.sortKey === col.key) {
+        th.classList.add('sorted');
+        var arr = document.createElement('span');
+        arr.className = 'arrow';
+        arr.textContent = state.sortDir === 1 ? '\u25b2' : '\u25bc';
+        btn.appendChild(arr);
+      }
+      btn.addEventListener('click', function () {
+        if (state.sortKey === col.key) state.sortDir = -state.sortDir;
+        else {
+          state.sortKey = col.key;
+          state.sortDir = 1;
+        }
+        sortFiltered();
+        state.page = 1;
+        renderMobileSortOptions();
+        renderTableStructure();
+        renderTableBody();
+      });
+      th.appendChild(btn);
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+
+    // Per-column filter row inside <thead>
+    var fr = document.createElement('tr');
+    fr.className = 'col-filter-row';
+    cols.forEach(function (col) {
+      var th = document.createElement('th');
+      th.appendChild(buildColumnFilterControl(col, distinctCache));
+      fr.appendChild(th);
+    });
+    thead.appendChild(fr);
+
+    // Mobile per-column filters panel (mirrors active visible columns)
+    cols.forEach(function (col) {
+      var wrap = document.createElement('div');
+      wrap.className = 'mobile-col-filter-item';
+      var lbl = document.createElement('label');
+      lbl.textContent = col.label;
+      wrap.appendChild(lbl);
+      wrap.appendChild(buildColumnFilterControl(col, distinctCache));
+      mobileHost.appendChild(wrap);
+    });
+  }
+
+  function renderTableBody() {
+    var cols = schema().columns.filter(function (c) { return state.visibleCols.indexOf(c.key) !== -1; });
+    var total = state.tableFiltered.length;
     var pages = Math.max(1, Math.ceil(total / state.perPage));
     state.page = Math.min(Math.max(1, state.page), pages);
     var start = (state.page - 1) * state.perPage;
-    var slice = state.filtered.slice(start, start + state.perPage);
+    var slice = state.tableFiltered.slice(start, start + state.perPage);
 
-    $('tableMeta').textContent = fmt(total) + ' baris cocok \u00b7 ' + cols.length + ' kolom aktif';
+    var activeColCount = activeColFilterCount();
+    $('tableMeta').textContent = fmt(total) + (total !== state.filtered.length ? ' dari ' + fmt(state.filtered.length) : '') +
+      ' baris cocok \u00b7 ' + cols.length + ' kolom aktif' +
+      (activeColCount ? ' \u00b7 ' + activeColCount + ' filter kolom' : '');
 
-    // Desktop table
-    var thead = $('dataTable').querySelector('thead');
     var tbody = $('dataTable').querySelector('tbody');
-    thead.textContent = '';
     tbody.textContent = '';
 
     if (!cols.length) {
@@ -1844,81 +2111,47 @@
       tdEmpty.textContent = 'Pilih minimal satu kolom pada menu Kolom.';
       trEmpty.appendChild(tdEmpty);
       tbody.appendChild(trEmpty);
+    } else if (!slice.length) {
+      var emptyTr = document.createElement('tr');
+      var emptyTd = document.createElement('td');
+      emptyTd.colSpan = cols.length;
+      emptyTd.className = 'empty';
+      emptyTd.textContent = 'Tidak ada data yang cocok dengan filter.';
+      emptyTr.appendChild(emptyTd);
+      tbody.appendChild(emptyTr);
     } else {
-      var hr = document.createElement('tr');
-      cols.forEach(function (col) {
-        var th = document.createElement('th');
-        th.scope = 'col';
-        if (col.numeric) th.classList.add('num');
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'sort';
-        btn.textContent = col.label;
-        if (state.sortKey === col.key) {
-          th.classList.add('sorted');
-          var arr = document.createElement('span');
-          arr.className = 'arrow';
-          arr.textContent = state.sortDir === 1 ? '\u25b2' : '\u25bc';
-          btn.appendChild(arr);
-        }
-        btn.addEventListener('click', function () {
-          if (state.sortKey === col.key) state.sortDir = -state.sortDir;
-          else {
-            state.sortKey = col.key;
-            state.sortDir = 1;
-          }
-          sortFiltered();
-          state.page = 1;
-          renderMobileSortOptions();
-          renderTableView();
-        });
-        th.appendChild(btn);
-        hr.appendChild(th);
-      });
-      thead.appendChild(hr);
-
-      if (!slice.length) {
-        var emptyTr = document.createElement('tr');
-        var emptyTd = document.createElement('td');
-        emptyTd.colSpan = cols.length;
-        emptyTd.className = 'empty';
-        emptyTd.textContent = 'Tidak ada data yang cocok dengan filter.';
-        emptyTr.appendChild(emptyTd);
-        tbody.appendChild(emptyTr);
-      } else {
-        var frag = document.createDocumentFragment();
-        slice.forEach(function (row) {
-          var tr = document.createElement('tr');
-          cols.forEach(function (col) {
-            var td = document.createElement('td');
-            if (col.numeric) td.classList.add('num');
-            var val = row[col.key];
-            if (col.key === 'sektor') {
-              var badge = document.createElement('span');
-              badge.className = 'sector-badge';
-              var dot = document.createElement('span');
-              dot.className = 'hbar-dot';
-              dot.style.background = sectorColor(val);
-              badge.appendChild(dot);
-              badge.appendChild(document.createTextNode(val));
-              td.appendChild(badge);
-            } else {
-              var display = col.key === 'jumlah' ? fmt(val) : (val || '\u2014');
-              td.textContent = display;
-              if (col.key === 'nama_pengusaha' && row.isDup) {
-                var dup = document.createElement('span');
-                dup.className = 'dup-badge';
-                dup.textContent = 'Duplikat';
-                td.appendChild(dup);
-              }
-              if (String(display).length > 32) td.title = display;
+      var frag = document.createDocumentFragment();
+      slice.forEach(function (row) {
+        var tr = document.createElement('tr');
+        cols.forEach(function (col) {
+          var td = document.createElement('td');
+          if (col.numeric) td.classList.add('num');
+          var val = row[col.key];
+          if (col.key === 'sektor') {
+            var badge = document.createElement('span');
+            badge.className = 'sector-badge';
+            var dot = document.createElement('span');
+            dot.className = 'hbar-dot';
+            dot.style.background = sectorColor(val);
+            badge.appendChild(dot);
+            badge.appendChild(document.createTextNode(val));
+            td.appendChild(badge);
+          } else {
+            var display = col.key === 'jumlah' ? fmt(val) : (val || '\u2014');
+            td.textContent = display;
+            if (col.key === 'nama_pengusaha' && row.isDup) {
+              var dup = document.createElement('span');
+              dup.className = 'dup-badge';
+              dup.textContent = 'Duplikat';
+              td.appendChild(dup);
             }
-            tr.appendChild(td);
-          });
-          frag.appendChild(tr);
+            if (String(display).length > 32) td.title = display;
+          }
+          tr.appendChild(td);
         });
-        tbody.appendChild(frag);
-      }
+        frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
     }
 
     // Mobile card list
@@ -2010,7 +2243,7 @@
 
   function exportFilteredCsv() {
     var cols = schema().columns.filter(function (c) { return state.visibleCols.indexOf(c.key) !== -1; });
-    if (!cols.length || !state.filtered.length) return;
+    if (!cols.length || !state.tableFiltered.length) return;
 
     function esc(v) {
       var s = String(v == null ? '' : v);
@@ -2018,7 +2251,7 @@
     }
 
     var lines = [cols.map(function (c) { return esc(c.label); }).join(',')];
-    state.filtered.forEach(function (row) {
+    state.tableFiltered.forEach(function (row) {
       lines.push(cols.map(function (c) { return esc(row[c.key]); }).join(','));
     });
 
@@ -2262,50 +2495,64 @@
       ensureMapLoaded();
     });
 
+    $('clearColFiltersBtn').addEventListener('click', function () {
+      state.colFilters = {};
+      applyColumnFilters();
+    });
+
+    $('toggleColFilterBtn').addEventListener('click', function () {
+      var panel = $('mobileColFilters');
+      var open = !panel.classList.contains('is-open');
+      panel.classList.toggle('is-open', open);
+      $('toggleColFilterBtn').setAttribute('aria-expanded', String(open));
+    });
+
     bindDropdown('columnButton', 'columnPanel', 'columnDropdown');
     $('columnsAll').addEventListener('click', function () {
       state.visibleCols = schema().columns.map(function (c) { return c.key; });
       state.columnPrefs[colKey()] = state.visibleCols.slice();
       renderColumnList();
       updateColumnCount();
-      renderTableView();
+      renderTableStructure();
+      renderTableBody();
     });
     $('columnsDefault').addEventListener('click', function () {
       state.visibleCols = defaultCols();
       state.columnPrefs[colKey()] = state.visibleCols.slice();
       renderColumnList();
       updateColumnCount();
-      renderTableView();
+      renderTableStructure();
+      renderTableBody();
     });
 
     $('perPage').addEventListener('change', function () {
       state.perPage = Number($('perPage').value);
       state.page = 1;
-      renderTableView();
+      renderTableBody();
     });
 
     $('mobileSortSelect').addEventListener('change', function () {
       state.sortKey = $('mobileSortSelect').value || null;
       if (state.sortKey) sortFiltered();
       state.page = 1;
-      renderTableView();
+      renderTableBody();
     });
     $('mobileSortDir').addEventListener('click', function () {
       state.sortDir = -state.sortDir;
       $('mobileSortDir').textContent = state.sortDir === 1 ? '\u2191 Naik' : '\u2193 Turun';
       if (state.sortKey) sortFiltered();
       state.page = 1;
-      renderTableView();
+      renderTableBody();
     });
 
     $('exportCsvBtn').addEventListener('click', exportFilteredCsv);
 
-    $('firstPage').addEventListener('click', function () { state.page = 1; renderTableView(); });
-    $('prevPage').addEventListener('click', function () { state.page--; renderTableView(); });
-    $('nextPage').addEventListener('click', function () { state.page++; renderTableView(); });
+    $('firstPage').addEventListener('click', function () { state.page = 1; renderTableBody(); });
+    $('prevPage').addEventListener('click', function () { state.page--; renderTableBody(); });
+    $('nextPage').addEventListener('click', function () { state.page++; renderTableBody(); });
     $('lastPage').addEventListener('click', function () {
-      state.page = Math.max(1, Math.ceil(state.filtered.length / state.perPage));
-      renderTableView();
+      state.page = Math.max(1, Math.ceil(state.tableFiltered.length / state.perPage));
+      renderTableBody();
     });
 
     $('openSourcesBtn').addEventListener('click', openSourcesModal);
