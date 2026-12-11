@@ -1001,7 +1001,7 @@
     }
 
     var max = Math.max.apply(null, items.map(function (it) { return it.value; }).concat([1]));
-    sub.textContent = '26 kecamatan \u00b7 ' + fmt(total) + ' catatan \u00b7 klik kecamatan untuk memfilter';
+    sub.textContent = '26 kecamatan \u00b7 ' + fmt(total) + ' catatan \u00b7 klik kecamatan untuk memfilter; untuk filter kelurahan, gunakan filter di atas websit atau tab Peta & Wilayah';
 
     var frag = document.createDocumentFragment();
     items.forEach(function (item, idx) {
@@ -2284,6 +2284,8 @@
         '<li><strong>1 berkas salinan identik</strong> (<code>sub/csv/wirausaha_baru_di_kecamatan_antapani_kota_bandung_2.csv</code>) tidak lagi ditampilkan ganda pada pemilih dataset.</li>' +
         '<li><strong>10 variasi ejaan kelurahan</strong> (mis. <em>DUNGUSCARIANG</em> &rarr; <em>Dungus Cariang</em>) serta penulisan jenis usaha diseragamkan ke 7 sektor usaha.</li>' +
         '<li><strong>3 kecamatan tanpa kolom kelurahan</strong> pada berkas sumber asli: ' + meta.missingKelurahanKecamatan.join(', ') + '.</li>' +
+        '<li><strong>Sumber data resmi:</strong> berasal dari <a href="https://opendata.bandung.go.id/dataset?perPage=15&amp;q=wirausaha" target="_blank" rel="noopener noreferrer">Portal Open Data Kota Bandung</a>.</li>' +
+        '<li><strong>Disclaimer akurasi:</strong> Data mungkin tidak akurat karena <em>human error</em> saat proses input data pada sumber asli.</li>' +
         '</ul>';
       body.appendChild(qBox);
     }
