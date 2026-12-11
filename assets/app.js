@@ -9,7 +9,7 @@
   var BANDUNG_CENTER = [107.6191, -6.9175];
 
   var SECTOR_COLORS = {
-    'Kuliner & Mamin': '#0f766e',
+    'Kuliner dan F&B': '#0f766e',
     'Perdagangan & Warung': '#2563eb',
     'Fashion & Konveksi': '#db2777',
     'Kerajinan & Alas Kaki': '#d97706',
@@ -29,6 +29,13 @@
       metricUnit: 'catatan',
       hasMap: true,
       columns: [
+        { key: 'id', label: 'ID', numeric: true, defaultVisible: false, filterType: 'text' },
+        { key: 'kode_provinsi', label: 'Kode Prov', defaultVisible: false, filterType: 'select' },
+        { key: 'nama_provinsi', label: 'Provinsi', defaultVisible: false, filterType: 'select' },
+        { key: 'bps_kode_kabupaten_kota', label: 'BPS Kode Kab/Kota', defaultVisible: false, filterType: 'select' },
+        { key: 'bps_nama_kabupaten_kota', label: 'BPS Kab/Kota', defaultVisible: false, filterType: 'select' },
+        { key: 'bps_kode_kecamatan', label: 'BPS Kode Kec', defaultVisible: false, filterType: 'select' },
+        { key: 'kemendagri_kode_kecamatan', label: 'Kemendagri Kode Kec', defaultVisible: false, filterType: 'select' },
         { key: 'kecamatan', label: 'Kecamatan', defaultVisible: true, filterType: 'select' },
         { key: 'kelurahan', label: 'Kelurahan', defaultVisible: true, filterType: 'select' },
         { key: 'nama_pengusaha', label: 'Nama Pengusaha', defaultVisible: true, filterType: 'text' },
@@ -239,7 +246,16 @@
       var tahun = r[5] ? String(r[5]) : '';
       var isDup = r[6] === 1;
       var isCrossYearDup = r[7] === 1;
+      var admin = (data.sources[r[0]] && data.sources[r[0]].admin) || {};
+      var rowId = r[8] !== undefined && r[8] !== null ? String(r[8]) : '';
       decoded[i] = {
+        id: rowId,
+        kode_provinsi: admin.kode_provinsi || '',
+        nama_provinsi: admin.nama_provinsi || '',
+        bps_kode_kabupaten_kota: admin.bps_kode_kabupaten_kota || '',
+        bps_nama_kabupaten_kota: admin.bps_nama_kabupaten_kota || '',
+        bps_kode_kecamatan: admin.bps_kode_kecamatan || '',
+        kemendagri_kode_kecamatan: admin.kemendagri_kode_kecamatan || '',
         kecamatan: kecName,
         kelurahan: kelName,
         nama_pengusaha: owner,
@@ -248,7 +264,7 @@
         tahun: tahun,
         isDup: isDup,
         isCrossYearDup: isCrossYearDup,
-        _search: (kecName + ' ' + kelName + ' ' + owner + ' ' + jenisName + ' ' + sektorName + ' ' + tahun).toLowerCase()
+        _search: (kecName + ' ' + kelName + ' ' + owner + ' ' + jenisName + ' ' + sektorName + ' ' + tahun + ' ' + rowId).toLowerCase()
       };
     }
 
@@ -2498,6 +2514,7 @@
       qBox.innerHTML =
         '<h3>Ringkasan Kualitas &amp; Efisiensi Data</h3>' +
         '<ul>' +
+        '<li class="quality-highlight"><strong>Kolom &amp; filter Sektor adalah klasifikasi otomatis (tidak 100% akurat):</strong> berkas CSV asli hanya memuat teks bebas <code>jenis_usaha</code> (tanpa kolom <code>sektor</code>). Sistem mengelompokkannya via pencocokan kata kunci ke 7 sektor (atau <em>Lainnya</em>), sehingga hasilnya <strong>tidak 100% akurat</strong> karena bisa terdapat <em>typo</em> pada penulisan <code>jenis_usaha</code>, kolom <code>jenis_usaha</code> yang malah diisi nama bisnis/merek, dan variasi penulisan lainnya.</li>' +
         '<li><strong>' + fmt(meta.totalRaw) + ' baris mentah</strong> dari 26 berkas CSV kecamatan digabung menjadi satu berkas terkompilasi agar pemuatan jauh lebih cepat dan kolom kode administratif yang berulang diringkas.</li>' +
         '<li><strong>' + fmt(meta.exactDuplicates) + ' baris duplikat identik</strong> (kecamatan, kelurahan, nama pengusaha, jenis usaha, dan tahun yang sama) terdeteksi dan disembunyikan secara default.</li>' +
         '<li><strong>' + fmt(meta.crossYearDuplicates || 0) + ' baris berulang lintas tahun</strong> (kecamatan, kelurahan, nama pengusaha, dan jenis usaha yang sama pada tahun berbeda) dapat disembunyikan melalui filter <em>Unik lintas tahun</em> dengan mempertahankan tahun paling awal.</li>' +
@@ -2554,6 +2571,22 @@
 
   /* ---------- Event Wiring ---------- */
 
+  function positionDropdownPanel(panel, wrap) {
+    panel.style.left = '';
+    panel.style.right = '';
+    var vw = document.documentElement.clientWidth || window.innerWidth;
+    var wrapRect = wrap.getBoundingClientRect();
+    var rect = panel.getBoundingClientRect();
+    var pad = 8;
+
+    if (rect.left < pad || rect.right > vw - pad) {
+      var targetLeft = Math.min(rect.left, vw - pad - rect.width);
+      targetLeft = Math.max(pad, targetLeft);
+      panel.style.left = (targetLeft - wrapRect.left) + 'px';
+      panel.style.right = 'auto';
+    }
+  }
+
   function bindDropdown(btnId, panelId, wrapId, onOpen) {
     var btn = $(btnId);
     var panel = $(panelId);
@@ -2563,7 +2596,13 @@
       var open = panel.hidden;
       panel.hidden = !open;
       btn.setAttribute('aria-expanded', String(open));
-      if (open && onOpen) onOpen();
+      if (open) {
+        if (onOpen) onOpen();
+        positionDropdownPanel(panel, wrap);
+      }
+    });
+    window.addEventListener('resize', function () {
+      if (!panel.hidden) positionDropdownPanel(panel, wrap);
     });
     document.addEventListener('click', function (e) {
       if (!panel.hidden && !wrap.contains(e.target)) {

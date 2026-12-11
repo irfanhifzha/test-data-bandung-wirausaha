@@ -22,7 +22,6 @@
           <button type="button" class="switch-btn" data-dataset="pelatihan_dasar">Pelatihan Dasar</button>
           <button type="button" class="switch-btn" data-dataset="pelatihan_masyarakat">Pelatihan Masyarakat</button>
         </div>
-        <button id="openSourcesBtn" type="button" class="ghost small">Sumber &amp; Kualitas Data</button>
       </div>
     </div>
   </header>
@@ -30,7 +29,10 @@
   <main class="wrap">
     <div class="data-notice" role="note" aria-label="Catatan sumber dan akurasi data">
       <span><strong>Catatan:</strong> Data mungkin tidak akurat karena <em>human error</em> saat proses input data pada dataset sumber.</span>
-      <span>Sumber data: <a href="https://opendata.bandung.go.id/dataset?perPage=15&amp;q=wirausaha" target="_blank" rel="noopener noreferrer">Open Data Kota Bandung</a>.</span>
+      <div class="data-notice-actions">
+        <span>Sumber data: <a href="https://opendata.bandung.go.id/dataset?perPage=15&amp;q=wirausaha" target="_blank" rel="noopener noreferrer">Open Data Kota Bandung</a>.</span>
+        <button id="openSourcesBtn" type="button" class="ghost small">Sumber &amp; Kualitas Data</button>
+      </div>
     </div>
 
     <section class="filter-bar card" aria-label="Filter data">

@@ -87,7 +87,7 @@ KELURAHAN_CANONICAL = {
 
 SECTOR_RULES = [
     ("Tidak Tercatat", re.compile(r"^($|0|-+|N/A|NA|TIDAK ADA|BELUM ADA|LAIN\s*-?\s*LAIN|LAINNYA|DLL)$")),
-    ("Kuliner & Mamin", re.compile(r"(KULINER|MAMIN|MAKAN|MINUM|KUE|ROTI|CAKE|BAKERY|CATERING|KATERING|BAKSO|BASO|MIE|MI |SOTO|SATE|SEBLAK|GORENG|AYAM|IKAN|LELE|DAGING|SAPI|KOPI|COFFEE|CAFE|KAFE|TEH|SUSU|YOGHURT|YOGURT|JUS|ES |BOBA|THAI TEA|CENDOL|WARUNG NASI|RUMAH MAKAN|RM |WARTUG|WARTEG|BUBUR|LONTONG|KUPAT|NASI |NASGOR|PECEL|GADO|BATAGOR|SIOMAY|CILOK|CIMOL|CIRENG|CILOR|MARTABAK|TERANG BULAN|PISANG|KERUPUK|KRUPUK|KERIPIK|KRIPIK|SNACK|JAJAN|CAMILAN|CEMILAN|TEMPE|TAHU|ONCOM|BUMBU|SAMBAL|SAOS|MADU|GULA|DONAT|BROWNIES|PASTRY|PUDING|DIMSUM|SUSHI|RAMEN|BENTO|TAKOYAKI|BURGER|PIZZA|STEAK|GEPREK|PENYET|RENDANG|OPOR|GULAI|SOP|TAOGE|SAYUR|BUAH|SEMBAKO DAN MAKANAN|OLAHAN|BOGA|PAKAN|FROZEN|SOSIS|NUGGET|PENTOL|RICE|CHICKEN|BEBEK|PEPES|REMPEYEK|PEYEK|SUMPIA|PASTEL|RISOL|LUMPIA|LUMPIAH|BOLU|NASTAR|KASTENGEL|CHEESE|COKLAT|COKELAT|PERMEN|MANISAN|ASINAN|RUJAK|LOTIS|GETUK|MOCHI|WAFFLE|CREPES|PANCAKE|TOAST|SANDWICH|KEBAB|KANTIN|MASAKAN|LOTEK|JAHE SEDUH|ONDE|SEKOTENG|SISTIK|AIR MINERAL|AIR ISI ULANG)")),
+    ("Kuliner dan F&B", re.compile(r"(KULINER|MAMIN|MAKAN|MINUM|KUE|ROTI|CAKE|BAKERY|CATERING|KATERING|BAKSO|BASO|MIE|MI |SOTO|SATE|SEBLAK|GORENG|AYAM|IKAN|LELE|DAGING|SAPI|KOPI|COFFEE|CAFE|KAFE|TEH|SUSU|YOGHURT|YOGURT|JUS|ES |BOBA|THAI TEA|CENDOL|WARUNG NASI|RUMAH MAKAN|RM |WARTUG|WARTEG|BUBUR|LONTONG|KUPAT|NASI |NASGOR|PECEL|GADO|BATAGOR|SIOMAY|CILOK|CIMOL|CIRENG|CILOR|MARTABAK|TERANG BULAN|PISANG|KERUPUK|KRUPUK|KERIPIK|KRIPIK|SNACK|JAJAN|CAMILAN|CEMILAN|TEMPE|TAHU|ONCOM|BUMBU|SAMBAL|SAOS|MADU|GULA|DONAT|BROWNIES|PASTRY|PUDING|DIMSUM|SUSHI|RAMEN|BENTO|TAKOYAKI|BURGER|PIZZA|STEAK|GEPREK|PENYET|RENDANG|OPOR|GULAI|SOP|TAOGE|SAYUR|BUAH|SEMBAKO DAN MAKANAN|OLAHAN|BOGA|PAKAN|FROZEN|SOSIS|NUGGET|PENTOL|RICE|CHICKEN|BEBEK|PEPES|REMPEYEK|PEYEK|SUMPIA|PASTEL|RISOL|LUMPIA|LUMPIAH|BOLU|NASTAR|KASTENGEL|CHEESE|COKLAT|COKELAT|PERMEN|MANISAN|ASINAN|RUJAK|LOTIS|GETUK|MOCHI|WAFFLE|CREPES|PANCAKE|TOAST|SANDWICH|KEBAB|KANTIN|MASAKAN|LOTEK|JAHE SEDUH|ONDE|SEKOTENG|SISTIK|AIR MINERAL|AIR ISI ULANG)")),
     ("Fashion & Konveksi", re.compile(r"(FASHION|FASION|KONVEKSI|KONFEKSI|KONPEKSI|JAHIT|PENJAHIT|MENJAHIT|PAKAIAN|BAJU|KAOS|KEMEJA|CELANA|ROK|GAMIS|HIJAB|JILBAB|KERUDUNG|MUKENA|BUSANA|BUTIK|BOUTIQUE|DISTRO|TEKSTIL|TEXTILE|BENANG|KAIN|BATIK|BORDIR|SABLON|RAJUT|GARMENT|GARMEN|HOODIE|JAKET|SWEATER|DRESS|KEBAYA|SERAGAM|TOPI|TAS |TAS$|DOMPET|MODISTE|TAILOR|SANDANG)")),
     ("Kerajinan & Alas Kaki", re.compile(r"(SEPATU|SANDAL|SENDAL|ALAS KAKI|SOL |HANDYCRAFT|HANDICRAFT|HANDYCAFT|KERAJINAN|CRAFT|ANYAMAN|BAMBU|ROTAN|KAYU|MEBEL|FURNITURE|FURNITUR|UKIR|SOUVENIR|SUVENIR|AKSESORIS|AKSESORIA|PERNAK|MANIK|BONEKA|BUNGA HIAS|RESIN|GERABAH|KERAMIK|KULIT|KEMASAN|PACKAGING|KARDUS|BOX|BINGKAI|PIGURA|DEKORASI|PENGRAJIN|ANGKLUNG)")),
     ("Teknologi & Kreatif", re.compile(r"(TEKNOLOGI|INFORMASI|KOMPUTER|LAPTOP|SOFTWARE|APLIKASI|WEB|DIGITAL|ONLINE|INTERNET|DESIGN|DESAIN|GRAFIS|FOTO|FOTOGRAFI|VIDEO|ANIMASI|START\s*UP|STARTUP|IT |ELEKTRONIK|HP|HANDPHONE|GADGET|PULSA|KONTER|COUNTER|VOUCHER|SERVIS HP|SERVICE HP|PERCETAKAN|PRINT|FOTOCOPY|FOTOKOPI|ATK|MEDIA|KONTEN|WARNET)")),
@@ -183,6 +183,13 @@ def build_wirausaha():
                     return headers.index(c)
             return -1
 
+        i_id = col_idx(["id"])
+        i_kprov = col_idx(["kode_provinsi"])
+        i_nprov = col_idx(["nama_provinsi"])
+        i_bkab = col_idx(["bps_kode_kabupaten_kota"])
+        i_nkab = col_idx(["bps_nama_kabupaten_kota"])
+        i_bkec = col_idx(["bps_kode_kecamatan"])
+        i_kkec = col_idx(["kemendagri_kode_kecamatan"])
         i_desa = col_idx(["bps_desa_kelurahan", "kemendagri_nama_desa_kelurahan"])
         i_owner = col_idx(["nama_pengusaha", "nama_pemilik", "nama_penguasaha"])
         i_jenis = col_idx(["jenis_usaha"])
@@ -191,6 +198,7 @@ def build_wirausaha():
         file_raw = 0
         file_dups = 0
         has_kelurahan = i_desa != -1
+        admin_info = None
 
         for raw_row in reader[1:]:
             if not any(clean_ws(c) for c in raw_row):
@@ -198,6 +206,20 @@ def build_wirausaha():
             file_raw += 1
             total_raw += 1
 
+            if admin_info is None:
+                def cell(idx):
+                    return clean_ws(raw_row[idx]) if idx != -1 and idx < len(raw_row) else ""
+                admin_info = {
+                    "kode_provinsi": cell(i_kprov),
+                    "nama_provinsi": cell(i_nprov),
+                    "bps_kode_kabupaten_kota": cell(i_bkab),
+                    "bps_nama_kabupaten_kota": cell(i_nkab),
+                    "bps_kode_kecamatan": cell(i_bkec),
+                    "kemendagri_kode_kecamatan": cell(i_kkec),
+                }
+
+            id_str = clean_ws(raw_row[i_id]) if i_id != -1 and i_id < len(raw_row) else ""
+            row_id = int(id_str) if id_str.isdigit() else id_str
             kel = normalize_kelurahan(raw_row[i_desa]) if i_desa != -1 and i_desa < len(raw_row) else ""
             owner = title_case(raw_row[i_owner]) if i_owner != -1 and i_owner < len(raw_row) else ""
             raw_jenis = clean_ws(raw_row[i_jenis]) if i_jenis != -1 and i_jenis < len(raw_row) else ""
@@ -244,6 +266,7 @@ def build_wirausaha():
                 tahun,
                 is_dup,
                 0,
+                row_id,
             ])
 
         sources.append({
@@ -254,6 +277,7 @@ def build_wirausaha():
             "rawCount": file_raw,
             "dupCount": file_dups,
             "hasKelurahan": has_kelurahan,
+            "admin": admin_info or {},
         })
 
     cross_year_dups = 0
