@@ -103,7 +103,7 @@
 
     <section id="panelOverview" class="tab-panel" role="tabpanel" aria-labelledby="tabOverview" hidden>
       <div class="charts-grid">
-        <article class="card chart-card">
+        <article id="yearChartCard" class="card chart-card">
           <header class="chart-head">
             <div>
               <h2 id="yearChartTitle">Catatan per Tahun</h2>
@@ -114,21 +114,27 @@
           <div id="yearChart" class="chart-box"></div>
         </article>
 
-        <article class="card chart-card">
+        <article id="categoryChartCard" class="card chart-card">
           <header class="chart-head">
             <div>
               <h2 id="categoryChartTitle">Distribusi Sektor Usaha</h2>
               <p id="categoryChartSub" class="chart-sub"></p>
             </div>
-            <div id="categoryModeToggle" class="mini-switch" role="group" aria-label="Mode kategori">
-              <button type="button" class="mini-btn is-active" data-cat-mode="sektor">Sektor</button>
-              <button type="button" class="mini-btn" data-cat-mode="jenis">Jenis Detail</button>
+            <div class="trend-controls">
+              <span id="categoryChartHint" class="chart-hint">Klik sektor untuk filter sektor</span>
+              <div id="categoryModeToggle" class="mini-switch" role="group" aria-label="Mode kategori">
+                <button type="button" class="mini-btn is-active" data-cat-mode="sektor">Sektor</button>
+                <button type="button" class="mini-btn" data-cat-mode="jenis">Jenis Detail</button>
+              </div>
             </div>
           </header>
           <div id="categorySearchWrap" class="inline-search" hidden>
             <input id="categorySearch" type="search" placeholder="Filter daftar jenis usaha&hellip;" autocomplete="off">
           </div>
-          <div id="categoryChart" class="chart-bars"></div>
+          <div class="category-body">
+            <div id="categoryChart" class="chart-bars"></div>
+            <div id="categoryDonut" class="category-donut" hidden></div>
+          </div>
         </article>
 
         <article id="kecamatanChartCard" class="card chart-card chart-wide">
@@ -137,9 +143,12 @@
               <h2>Sebaran per Kecamatan</h2>
               <p id="kecamatanChartSub" class="chart-sub"></p>
             </div>
-            <div class="mini-switch" role="group" aria-label="Urutan kecamatan">
-              <button type="button" class="mini-btn is-active" data-kec-sort="count">Terbanyak</button>
-              <button type="button" class="mini-btn" data-kec-sort="alpha">A&ndash;Z</button>
+            <div class="trend-controls">
+              <span class="chart-hint">Klik kecamatan untuk filter &middot; filter kelurahan di atas atau tab Peta &amp; Wilayah</span>
+              <div class="mini-switch" role="group" aria-label="Urutan kecamatan">
+                <button type="button" class="mini-btn is-active" data-kec-sort="count">Terbanyak</button>
+                <button type="button" class="mini-btn" data-kec-sort="alpha">A&ndash;Z</button>
+              </div>
             </div>
           </header>
           <div id="kecamatanChart" class="kecamatan-bars"></div>

@@ -865,6 +865,166 @@
     host.appendChild(svg);
   }
 
+  function renderCategoryDonut(list, total, mode, isWira) {
+    var host = $('categoryDonut');
+    if (!host) return;
+    host.textContent = '';
+
+    if (!list.length || !total) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+
+    var slices;
+    if (mode === 'sektor' || list.length <= 7) {
+      slices = list.map(function (it, idx) {
+        return {
+          label: it.label,
+          value: it.value,
+          color: mode === 'sektor' ? sectorColor(it.label, idx) : SERIES_PALETTE[idx % SERIES_PALETTE.length],
+          isOther: false
+        };
+      });
+    } else {
+      var top = list.slice(0, 6);
+      var restSum = 0;
+      for (var i = 6; i < list.length; i++) restSum += list[i].value;
+      slices = top.map(function (it, idx) {
+        return {
+          label: it.label,
+          value: it.value,
+          color: SERIES_PALETTE[idx % SERIES_PALETTE.length],
+          isOther: false
+        };
+      });
+      if (restSum > 0) {
+        slices.push({ label: 'Lainnya', value: restSum, color: '#94a3b8', isOther: true });
+      }
+    }
+
+    var size = 220;
+    var cx = 110;
+    var cy = 110;
+    var r = 74;
+    var strokeW = 30;
+    var circ = 2 * Math.PI * r;
+    var searchLower = state.filters.search ? state.filters.search.toLowerCase() : '';
+
+    var svg = svgEl('svg', {
+      class: 'donut-svg',
+      viewBox: '0 0 ' + size + ' ' + size,
+      role: 'img',
+      'aria-label': 'Grafik donut distribusi kategori'
+    });
+
+    var bgRing = svgEl('circle', {
+      cx: cx,
+      cy: cy,
+      r: r,
+      fill: 'none',
+      stroke: '#e2e8f0',
+      'stroke-width': strokeW
+    });
+    svg.appendChild(bgRing);
+
+    var centerVal = svgEl('text', {
+      class: 'donut-center-val',
+      x: cx,
+      y: cy - 3,
+      'text-anchor': 'middle'
+    });
+    centerVal.textContent = fmt(total);
+
+    var centerSub = svgEl('text', {
+      class: 'donut-center-sub',
+      x: cx,
+      y: cy + 15,
+      'text-anchor': 'middle'
+    });
+    centerSub.textContent = schema().metricUnit;
+
+    var offset = 0;
+    slices.forEach(function (sl) {
+      var frac = sl.value / total;
+      var dash = frac * circ;
+      var isSelected = isWira && !sl.isOther && (
+        (mode === 'sektor' && state.filters.sektor === sl.label) ||
+        (mode === 'jenis' && searchLower && searchLower === sl.label.toLowerCase())
+      );
+
+      var seg = svgEl('circle', {
+        class: 'donut-slice' + (isSelected ? ' is-active' : '') + (isWira && !sl.isOther ? ' is-clickable' : ''),
+        cx: cx,
+        cy: cy,
+        r: r,
+        fill: 'none',
+        stroke: sl.color,
+        'stroke-width': isSelected ? strokeW + 5 : strokeW,
+        'stroke-dasharray': dash + ' ' + circ,
+        'stroke-dashoffset': -offset,
+        transform: 'rotate(-90 ' + cx + ' ' + cy + ')'
+      });
+
+      var shortLabel = sl.label.length > 18 ? sl.label.slice(0, 17) + '\u2026' : sl.label;
+      seg.addEventListener('mousemove', function (e) {
+        centerVal.textContent = fmtPct(sl.value, total);
+        centerSub.textContent = shortLabel;
+        showTooltip(e.clientX, e.clientY, sl.label, [
+          fmt(sl.value) + ' ' + schema().metricUnit + ' (' + fmtPct(sl.value, total) + ')'
+        ]);
+      });
+      seg.addEventListener('mouseleave', function () {
+        centerVal.textContent = fmt(total);
+        centerSub.textContent = schema().metricUnit;
+        hideTooltip();
+      });
+
+      if (isWira && !sl.isOther) {
+        seg.addEventListener('click', function () {
+          hideTooltip();
+          if (mode === 'sektor') {
+            state.filters.sektor = state.filters.sektor === sl.label ? '' : sl.label;
+          } else {
+            state.filters.search = state.filters.search === sl.label ? '' : sl.label;
+          }
+          syncFilterInputs();
+          applyFilter();
+        });
+      }
+
+      svg.appendChild(seg);
+      offset += dash;
+    });
+
+    svg.appendChild(centerVal);
+    svg.appendChild(centerSub);
+
+    host.appendChild(svg);
+
+    var legend = document.createElement('div');
+    legend.className = 'donut-legend';
+    slices.forEach(function (sl) {
+      var item = document.createElement('div');
+      item.className = 'donut-legend-item';
+      var dot = document.createElement('span');
+      dot.className = 'donut-legend-dot';
+      dot.style.background = sl.color;
+      var lbl = document.createElement('span');
+      lbl.className = 'donut-legend-label';
+      lbl.textContent = sl.label;
+      lbl.title = sl.label;
+      var pct = document.createElement('span');
+      pct.className = 'donut-legend-pct';
+      pct.textContent = fmtPct(sl.value, total);
+      item.appendChild(dot);
+      item.appendChild(lbl);
+      item.appendChild(pct);
+      legend.appendChild(item);
+    });
+    host.appendChild(legend);
+  }
+
   function renderCategoryChart() {
     var host = $('categoryChart');
     var title = $('categoryChartTitle');
@@ -900,8 +1060,11 @@
     if (!list.length) {
       sub.textContent = '';
       clearChartHost(host, 'Tidak ada data untuk filter ini.');
+      renderCategoryDonut([], 0, mode, isWira);
       return;
     }
+
+    renderCategoryDonut(list, total, mode, isWira);
 
     var query = state.categorySearch.trim().toLowerCase();
     var filteredList = query
@@ -914,18 +1077,55 @@
       truncated = true;
     }
 
+    var sektorTabBtn = document.querySelector('[data-cat-mode="sektor"]');
+    var jenisTabBtn = document.querySelector('[data-cat-mode="jenis"]');
+    if (sektorTabBtn) {
+      sektorTabBtn.classList.toggle('has-filter', Boolean(isWira && state.filters.sektor));
+      sektorTabBtn.title = (isWira && state.filters.sektor) ? 'Filter sektor aktif: ' + state.filters.sektor : '';
+    }
+    if (jenisTabBtn) {
+      jenisTabBtn.classList.toggle('has-filter', Boolean(isWira && state.filters.search));
+      jenisTabBtn.title = (isWira && state.filters.search) ? 'Filter pencarian aktif: ' + state.filters.search : '';
+    }
+
+    var hintEl = $('categoryChartHint');
+    if (hintEl) {
+      hintEl.hidden = !isWira;
+      if (isWira) {
+        if (mode === 'sektor') {
+          hintEl.textContent = state.filters.search
+            ? 'Filter Jenis Detail aktif: "' + state.filters.search + '" \u00b7 klik sektor untuk filter tambahan'
+            : 'Klik sektor untuk filter sektor';
+        } else {
+          var sektorPrefix = state.filters.sektor
+            ? 'Sektor "' + state.filters.sektor + '" aktif \u00b7 '
+            : '';
+          if (state.filters.search) {
+            hintEl.textContent = sektorPrefix + 'Filter aktif: "' + state.filters.search + '" \u00b7 klik item lain untuk topik serupa \u00b7 klik item aktif untuk reset';
+          } else {
+            hintEl.textContent = sektorPrefix + 'Klik jenis usaha untuk filter';
+          }
+        }
+      }
+    }
     sub.textContent = fmt(list.length) + ' kategori \u00b7 ' + fmt(total) + ' ' + schema().metricUnit +
       (truncated ? ' (60 teratas)' : '');
 
-    var max = list[0].value;
     var frag = document.createDocumentFragment();
+    var searchLower = state.filters.search ? state.filters.search.toLowerCase() : '';
 
     filteredList.forEach(function (item, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'hbar';
-      var isSelected = isWira && mode === 'sektor' && state.filters.sektor === item.label;
-      if (isSelected) btn.classList.add('is-active');
+      var isSelected = isWira && (
+        (mode === 'sektor' && state.filters.sektor === item.label) ||
+        (mode === 'jenis' && searchLower && searchLower === item.label.toLowerCase())
+      );
+      if (isSelected) {
+        btn.classList.add('is-active');
+        btn.title = 'Klik lagi untuk hapus filter';
+      }
 
       var labelWrap = document.createElement('span');
       labelWrap.className = 'hbar-label';
@@ -945,7 +1145,7 @@
       track.className = 'hbar-track';
       var fill = document.createElement('span');
       fill.className = 'hbar-fill';
-      fill.style.width = Math.max(2, (item.value / max) * 100) + '%';
+      fill.style.width = (total && item.value ? Math.max(1, (item.value / total) * 100) : 0) + '%';
       if (mode === 'sektor') fill.style.background = sectorColor(item.label, idx);
       track.appendChild(fill);
 
@@ -1020,8 +1220,7 @@
       items.sort(function (a, b) { return b.value - a.value || a.label.localeCompare(b.label, 'id'); });
     }
 
-    var max = Math.max.apply(null, items.map(function (it) { return it.value; }).concat([1]));
-    sub.textContent = '26 kecamatan \u00b7 ' + fmt(total) + ' catatan \u00b7 klik kecamatan untuk memfilter; untuk filter kelurahan, gunakan filter di atas websit atau tab Peta & Wilayah';
+    sub.textContent = '26 kecamatan \u00b7 ' + fmt(total) + ' catatan';
 
     var frag = document.createDocumentFragment();
     items.forEach(function (item, idx) {
@@ -1043,7 +1242,7 @@
       track.className = 'hbar-track';
       var fill = document.createElement('span');
       fill.className = 'hbar-fill';
-      fill.style.width = (item.value ? Math.max(2, (item.value / max) * 100) : 0) + '%';
+      fill.style.width = (total && item.value ? Math.max(1, (item.value / total) * 100) : 0) + '%';
       track.appendChild(fill);
 
       var metrics = document.createElement('span');
