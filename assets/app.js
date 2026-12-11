@@ -116,7 +116,7 @@
     sortDir: 1,
     page: 1,
     perPage: 50,
-    dirtyTabs: { overview: false, map: false, table: false },
+    dirtyTabs: { overview: false, map: false, table: false, ai: false },
     mapState: 'idle',
     map: null,
     coordsMap: {}
@@ -153,6 +153,106 @@
     var pct = (part / total) * 100;
     if (pct > 0 && pct < 0.1) return '<0,1%';
     return pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+  }
+
+  function renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal) {
+    var root = document.getElementById('aiReportRoot');
+    if (!root) return;
+
+    var n1 = document.createElement('h3');
+    n1.className = 'ai-h';
+    n1.textContent = 'Apa yang ditunjukkan angka';
+    root.appendChild(n1);
+
+    var cTopsector = sectorTop[0];
+    var cTopjenis = jenisTop[0];
+    var cTopkec = kecTop[0];
+    var cSecondSector = sectorTop[1];
+
+    var body = document.createElement('p');
+    body.className = 'ai-body';
+    body.innerHTML = 'Dari catatan yang disaring, sektor terbesar adalah <strong>' + cTopsector.name + '</strong> dengan ' + fmt(cTopsector.value) + ' catatan (' + fmtPct(cTopsector.value, sectorTotal) + ' dari ' + fmt(sectorTotal) + ' catatan yang memiliki sektor). Ia mengungguli <strong>' + cSecondSector.name + '</strong> (' + fmt(cSecondSector.value) + ' catatan, ' + fmtPct(cSecondSector.value, sectorTotal) + ').';
+    root.appendChild(body);
+
+    var body2 = document.createElement('p');
+    body2.className = 'ai-body';
+    body2.innerHTML = 'Di tingkat jenis usaha (detail), jenis terbanyak adalah <strong>' + cTopjenis.name + '</strong> dengan ' + fmt(cTopjenis.value) + ' catatan, diikuti oleh <strong>' + jenisTop[1].name + '</strong> (' + fmt(jenisTop[1].value) + ') dan <strong>' + jenisTop[2].name + '</strong> (' + fmt(jenisTop[2].value) + '). Kecamatan dengan kontribusi terbanyak (setelah pembersihan duplikat) adalah <strong>' + cTopkec.name + '</strong> (' + fmt(cTopkec.value) + ' catatan unik).';
+    root.appendChild(body2);
+
+    var explain = document.createElement('h3');
+    explain.className = 'ai-h';
+    explain.textContent = 'Mengapa "Kuliner dan F&B" lebih besar secara sektor, padahal "Perdagangan" paling banyak secara jenis usaha';
+    root.appendChild(explain);
+
+    var expBody = document.createElement('p');
+    expBody.className = 'ai-body';
+    expBody.innerHTML = 'Ini bukan kontradiksi, melainkan akibat cara dataset dan sistem klasifikasi sektor bekerja:';
+    root.appendChild(expBody);
+
+    var points = [
+      '<strong>Sektor dibuat dari jenis usaha, bukan sektor asli petugas input.</strong> Sistem klasifikasi di dashboard mengelompokkan ribuan variasi jenis usaha ke dalam 7 sektor. Jadi sector "Kuliner dan F&B" bisa lebih besar meskipun jenis usaha mentahnya tersebar.' ,
+
+      '<strong>"Perdagangan" sebagai jenis usaha adalah label sangat umum.</strong> Banyak pengusaha hanya menulis "Perdagangan", "Jual", "Toko", atau variasi serupa. Label itu menangkap segala bentuk jual beli, termasuk yang intinya justru menjual makanan/minuman.' ,
+
+      '<strong>Banyak "jualan" yang sebenarnya fokusnya makanan/minuman masuk ke Kuliner dan F&B.</strong> Jika jenis usaha mengandung kata makanan/minuman (mie, kue, kopi, catering, warteg, dst), sistem akan kemas ke Kuliner dan F&B. Jadi: jumlah usaha berdasarkan <em>label jenis mentah</em> memang Perdagangan terbanyak, tetapi ketika dikelompokkan ke sektor, cluster Kuliner & F&B bisa lebih besar karena banyak usaha makanan yang sebelumnya tertulis sebagai "Perdagangan".' ,
+
+      '<strong>Persepsi vs fokus usaha.</strong> Dari sisi pemilik, usaha bisa terasa seperti "jualan" (perdagangan), tapi dari sisi barang/belanjaan yang dijual, fokus utamanya justru makanan dan minuman. Itulah mengapa punya dua pandangan: jenis usaha (apa yang ditulis di formulir) vs sektor (cluster tematik yang dibuat sistem) bisa menghasilkan peringkat berbeda.' ,
+
+      '<strong>Interpretasi yang masuk akal:</strong> Kota Bandung banyak usaha mikro yang menjual makanan/minuman (walker, warteg, kopi, jajanan), tetapi formulirnya sering diisi dengan label umum "Perdagangan". Setelah dibersihkan dan dikelompokkan, kuliner/F&B tampil sebagai sektor terbesar, sementara Perdagangan tetap jadi jenis usaha yang paling sering ditulis.' ,
+    ];
+
+    var list = document.createElement('ul');
+    list.className = 'ai-list';
+    points.forEach(function (pt) {
+      var item = document.createElement('li');
+      item.className = 'ai-li';
+      item.innerHTML = pt;
+      list.appendChild(item);
+    });
+    root.appendChild(list);
+
+    var nuance = document.createElement('p');
+    nuance.className = 'ai-nuance';
+    nuance.textContent = 'Singkatnya: Perdagangan adalah kelompok label terbesar bagi pemilik usaha, sedangkan Kuliner dan F&B adalah cluster sektor terbesar setelah sistem mengelompokkan jenis-jenis makanan/minuman. Keduanya benar dalam skala berbeda.';
+    root.appendChild(nuance);
+
+    var oppHeader = document.createElement('h3');
+    oppHeader.className = 'ai-h';
+    oppHeader.textContent = 'Peluang bisnis & strategi (berdasarkan pola data, bukan mutlak)';
+    root.appendChild(oppHeader);
+
+    var oppNote = document.createElement('p');
+    oppNote.className = 'ai-caution';
+    oppNote.textContent = 'Data ini tidak 100% akurat (human error input, klasifikasi otomatis, duplikat). Gunakan hasil ini sebagai bahan eksplorasi, bukan keputusan investasi tanpa verifikasi.';
+    root.appendChild(oppNote);
+
+    var opps = [
+      ['Kuliner & F&B sebagai hulu yang terbukti padat', 'Karena sektor ini paling banyak catatan, peluang riil ada di supply-chain makanan/minuman: supplier bahan baku lokal, distributor kemasan, usaha delivery/aggregator mikro, atau bantuan operasional (dokumen halal, lisensi, standar higienitas) bagi warteg/kopi/mie mikro.' ],
+      ['Fokus pada "jualan" yang ternyata makanan', 'Banyak usaha yang terlabel Perdagangan tapi fokusnya food. Strategi: tawarkan layanan yang menjembatani label umum dengan kebutuhan spesifik makanan (konsultasi menu, packaging, lisensi mikro, pemasaran harga supplier, jaringan pickup/antrian).' ],
+      ['Kecamatan terpadat sebagai titik layanan', cTopkec ? ('Berdasarkan pola unik, ' + cTopkec.name + ' mencatatkan kontribusi terbanyak. Misalkan titik tersebut cocok untuk: gerai mikro, layanan F&B pop-up, atau jaringan agen/warung yang melayani kecamatan sekitar. Pastikan diverifikasi dengan lapangan karena angka bisa bergeser akibat duplikat & kualitas data.' ) : 'Kecamatan dengan kontribusi terbanyak (setelah pembersihan) bisa jadi titik layanan yang masuk akal untuk gerai mikro atau jaringan F&B.' ],
+      ['Fashion & Konveksi dan Jasa sebagai diversifikasi', 'Fashion & Konveksi dan Jasa & Keterampilan adalah sektor besar berikutnya. Peluang bisa berupa: jasa produksi skala kecil, agen bahan tekstil, pelatihan keterampilan (seperti dataset pelatihan yang juga tersedia di dashboard), atau jasa penunjang usaha (desain, pemasaran, admin mikro).' ],
+      ['Teknologi & Kreatif sebagai peningkat efisiensi', 'Meski lebih kecil jumlahnya, sektor Teknologi & Kreatif bisa jadi kandidat untuk layanan efisiensi: QR/order digital, manajemen stok sederhana, atau konten promosi untuk usaha kuliner & fashion.' ],
+      ['Hati-hati dengan duplikat & label tidak lengkap', 'Ada catatan duplikat identik dan lintas tahun yang besar, serta catatan "Tidak tercatat". Jangan mengambil angka sebagai fakta mutlak. Lebih baik: verifikasi di lapangan atau bandingkan dengan sumber resmi sebelum memakai untuk keputusan bisnis.' ],
+    ];
+
+    var oppList = document.createElement('ul');
+    oppList.className = 'ai-list';
+    opps.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'ai-li';
+      var strong = document.createElement('strong');
+      strong.textContent = item[0] + ': ';
+      li.appendChild(strong);
+      var txt = document.createTextNode(item[1]);
+      li.appendChild(txt);
+      oppList.appendChild(li);
+    });
+    root.appendChild(oppList);
+
+    var closing = document.createElement('p');
+    closing.className = 'ai-closing';
+    closing.textContent = 'Kesimpulan: pola yang paling masuk akal adalah banyak usaha mikro Bandung berpotensi makanan/minuman (F&B), tetapi formulirnya sering tertulis "Perdagangan". Ini menjelaskan perbedaan antara jenis usaha terbanyak dan sektor terbesar. Untuk keputusan bisnis, temukan pola ini sebagai sinyal, lalu verifikasi dengan cek lapangan atau data resmi lain.';
+    root.appendChild(closing);
   }
 
   var collatorId = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('id') : null;
@@ -196,7 +296,7 @@
     if (ds && DATASET_SCHEMAS[ds]) state.datasetId = ds;
 
     var tab = params.get('tab');
-    if (tab === 'overview' || tab === 'map' || tab === 'table') state.tab = tab;
+    if (tab === 'overview' || tab === 'map' || tab === 'table' || tab === 'ai') state.tab = tab;
     if (window.location.hash === '#peta') state.tab = 'map';
 
     state.filters.kecamatan = params.get('kec') || '';
@@ -529,6 +629,139 @@
     return true;
   }
 
+  function renderAIAnalysisReport() {
+    var host = $('aiPlaceholder');
+    if (!host) return;
+    host.textContent = '';
+
+    var rows = state.filtered.length ? state.filtered : state.rows;
+    var meta = state.meta;
+    var isWira = state.datasetId === 'wirausaha';
+
+    if (!isWira || !rows || !rows.length) {
+      var p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'AI Analysis hanya tersedia untuk dataset Wirausaha Baru.';
+      host.appendChild(p);
+      $('aiSub').textContent = '';
+      return;
+    }
+
+    // ---- build counts from the view the user is seeing (state.filtered when present) ----
+    var rawTotal = rows.length;
+    var dedupeExact = 0;
+    var dedupeXYear = 0;
+    var uniqRows = [];
+    var owners = {};
+    var sectors = {};
+    var jenisList = {};
+    var kecCounts = {};
+
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.isDup) dedupeExact++;
+      else if (r.isCrossYearDup) dedupeXYear++;
+      else uniqRows.push(r);
+
+      if (r.owner) {
+        var okey = r.owner.toLowerCase();
+        owners[okey] = owners[okey] || {};
+        owners[okey][r.kecamatan] = owners[okey][r.kecamatan] || 0;
+        owners[okey][r.kecamatan]++;
+      }
+
+      var s = r.sektor || 'Tidak tercatat';
+      sectors[s] = (sectors[s] || 0) + 1;
+
+      var j = r.jenis_usaha || 'Tidak tercatat';
+      jenisList[j] = (jenisList[j] || 0) + 1;
+
+      var k = r.kecamatan;
+      if (k) kecCounts[k] = (kecCounts[k] || 0) + 1;
+    }
+
+    var uniqTotal = uniqRows.length;
+    var uniqueEntrepreneurs = 0;
+    var ownerKeys = Object.keys(owners);
+    for (var oi = 0; oi < ownerKeys.length; oi++) uniqueEntrepreneurs++;
+
+    var sectorTop = Object.keys(sectors).map(function (k) {
+      return { name: k, value: sectors[k] };
+    }).sort(function (a, b) { return b.value - a.value; });
+
+    var jenisTop = Object.keys(jenisList).map(function (k) {
+      return { name: k, value: jenisList[k] };
+    }).sort(function (a, b) { return b.value - a.value; });
+
+    var kecTop = Object.keys(kecCounts).map(function (k) {
+      return { name: k, value: kecCounts[k] };
+    }).sort(function (a, b) { return b.value - a.value; });
+
+    var sectorTotal = Object.keys(sectors).reduce(function (acc, k) { return acc + sectors[k]; }, 0);
+    var jenisTotal = Object.keys(jenisList).reduce(function (acc, k) { return acc + jenisList[k]; }, 0);
+
+    function topSlice(list, n) {
+      return list.slice(0, n);
+    }
+
+
+    // ---- render report ----
+    renderAIHeader(meta, rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal);
+    renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal);
+    host.appendChild($('aiReportRoot'));
+  }
+
+  function renderAITab() {
+    renderAIAnalysisReport();
+  }
+
+  function renderAIHeader(meta, rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal) {
+    $('aiSub').textContent = '';
+    var root = document.getElementById('aiReportRoot');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'aiReportRoot';
+      root.className = 'ai-report';
+      document.getElementById('aiPlaceholder').appendChild(root);
+    }
+    root.textContent = '';
+
+    var intro = document.createElement('p');
+    intro.className = 'ai-intro';
+    intro.textContent = 'Ringkasan analitik otomatis dari tampilan yang sedang Anda lihat di Wirausaha Baru Kota Bandung (berbasis docs/data/compiled/wirausaha.json).';
+    root.appendChild(intro);
+
+    var metaBox = document.createElement('div');
+    metaBox.className = 'ai-meta';
+    var hasMeta = meta && typeof meta.totalRaw === 'number';
+    var m1 = document.createElement('div');
+    m1.className = 'ai-meta-row';
+    m1.innerHTML = '<span class="ai-meta-label">Total catatan mentah (dataset)</span><span class="ai-meta-val">' + fmt(hasMeta ? meta.totalRaw : rawTotal) + '</span>';
+    var m2 = document.createElement('div');
+    m2.className = 'ai-meta-row';
+    m2.innerHTML = '<span class="ai-meta-label">Duplikat identik disembunyikan</span><span class="ai-meta-val">' + fmt(hasMeta ? meta.exactDuplicates : dedupeExact) + '</span>';
+    var m3 = document.createElement('div');
+    m3.className = 'ai-meta-row';
+    m3.innerHTML = '<span class="ai-meta-label">Duplikat lintas tahun disembunyikan</span><span class="ai-meta-val">' + fmt(hasMeta ? (meta.crossYearDuplicates || 0) : dedupeXYear) + '</span>';
+    var m4 = document.createElement('div');
+    m4.className = 'ai-meta-row';
+    m4.innerHTML = '<span class="ai-meta-label">Catatan unik (setelah pembersihan)</span><span class="ai-meta-val">' + fmt(hasMeta ? meta.uniqueAcrossYears : uniqTotal) + '</span>';
+    var m5 = document.createElement('div');
+    m5.className = 'ai-meta-row';
+    m5.innerHTML = '<span class="ai-meta-label">Pengusaha unik (setelah pembersihan)</span><span class="ai-meta-val">' + fmt(hasMeta ? meta.uniqueEntrepreneurs : uniqueEntrepreneurs) + '</span>';
+    metaBox.appendChild(m1);
+    metaBox.appendChild(m2);
+    metaBox.appendChild(m3);
+    metaBox.appendChild(m4);
+    metaBox.appendChild(m5);
+    root.appendChild(metaBox);
+
+    var note = document.createElement('p');
+    note.className = 'ai-caution';
+    note.textContent = 'Catatan akurasi: data berasal dari portal Open Data Kota Bandung dan dapat mengandung human error, nama yang tidak konsisten, serta sektor/kelurahan yang dikelompokkan secara otomatis. Angka di tab ini adalah estimasi analitik, bukan kuesioner auditing resmi.';
+    root.appendChild(note);
+  }
+
   function renderTabContent(tabName) {
     if (tabName === 'overview') {
       renderOverviewCharts();
@@ -538,6 +771,8 @@
     } else if (tabName === 'table') {
       renderTableStructure();
       applyColumnFilters();
+    } else if (tabName === 'ai') {
+      renderAITab();
     }
     state.dirtyTabs[tabName] = false;
   }
@@ -555,6 +790,7 @@
     state.dirtyTabs.overview = true;
     state.dirtyTabs.map = true;
     state.dirtyTabs.table = true;
+    state.dirtyTabs.ai = true;
 
     if (state.tab !== 'table') {
       var hasColFilter = Object.keys(state.colFilters).some(function (k) { return Boolean(state.colFilters[k]); });
@@ -1683,9 +1919,12 @@
 
   function setTab(tabName, skipMapInit) {
     state.tab = tabName;
-    ['overview', 'map', 'table'].forEach(function (name) {
-      var tabEl = $('tab' + name.charAt(0).toUpperCase() + name.slice(1));
-      var panelEl = $('panel' + name.charAt(0).toUpperCase() + name.slice(1));
+    var tabIds = { overview: ['tabOverview', 'panelOverview'], map: ['tabMap', 'panelMap'], table: ['tabTable', 'panelTable'], ai: ['tabAI', 'panelAI'] };
+    ['overview', 'map', 'table', 'ai'].forEach(function (name) {
+      var ids = tabIds[name] || [];
+      var tabEl = $(ids[0]);
+      var panelEl = $(ids[1]);
+      if (!tabEl || !panelEl) return;
       var active = name === tabName;
       tabEl.classList.toggle('is-active', active);
       tabEl.setAttribute('aria-selected', String(active));

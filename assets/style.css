@@ -570,6 +570,111 @@ main {
   display: none;
 }
 
+/* ---- AI Analysis tab ---- */
+.ai-placeholder {
+  padding: 1rem 1.25rem;
+}
+
+.ai-report {
+  padding: 0 0 2rem;
+}
+
+.ai-intro {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+}
+
+.ai-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+}
+
+.ai-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--subtle);
+}
+
+.ai-meta-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ai-meta-val {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ai-caution {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--accent);
+  background: var(--subtle);
+  border-radius: 0 6px 6px 0;
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.ai-h {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ai-body {
+  margin: 0 0 0.75rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.ai-list {
+  margin: 0 0 1.25rem;
+  padding-left: 1.15rem;
+  color: var(--ink);
+}
+
+.ai-li {
+  margin: 0 0 0.75rem;
+  line-height: 1.55;
+}
+
+.ai-list li.ai-li::marker {
+  color: var(--accent);
+}
+
+.ai-nuance {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+
+.ai-closing {
+  margin: 0 0 0;
+  padding: 1rem 1.25rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.section-desc {
+  margin-top: 0.35rem;
+}
+
 .status-card {
   padding: 2.2rem 1rem;
   text-align: center;

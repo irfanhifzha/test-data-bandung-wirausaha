@@ -98,6 +98,9 @@
           <span>Tabel Data</span>
           <span id="tabTableCount" class="pill">0</span>
         </button>
+        <button type="button" role="tab" id="tabAI" class="view-tab" aria-selected="false" aria-controls="panelAI" data-tab="ai">
+          AI Analysis
+        </button>
       </nav>
     </div>
 
@@ -285,6 +288,17 @@
             <button id="lastPage" type="button" class="ghost" aria-label="Halaman terakhir">Akhir &raquo;</button>
           </div>
         </footer>
+      </article>
+    </section>
+
+    <section id="panelAI" class="tab-panel" role="tabpanel" aria-labelledby="tabAI" hidden>
+      <article class="card table-card">
+          <div class="table-toolbar">
+            <h2>AI Analysis</h2>
+            <p id="aiSub" class="section-desc"></p>
+          </div>
+        </header>
+        <div id="aiPlaceholder" class="ai-placeholder"></div>
       </article>
     </section>
   </main>
