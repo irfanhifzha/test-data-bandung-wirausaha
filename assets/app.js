@@ -1310,10 +1310,27 @@
   }
 
   function renderAIOpportunityGroups(root, groups) {
+    var totalItems = groups.reduce(function (acc, group) { return acc + group.items.length; }, 0);
+
+    var tools = aiEl('div', 'ai-opps-tools');
+    tools.appendChild(aiEl('span', 'ai-opps-count', fmt(totalItems) + ' ide dalam ' + fmt(groups.length) + ' kelompok. Klik judul untuk membuka atau menutup.'));
+    var toggle = aiEl('button', 'ghost small ai-opps-toggle', 'Tutup semua');
+    toggle.type = 'button';
+    tools.appendChild(toggle);
+    root.appendChild(tools);
+
+    var cards = [];
     groups.forEach(function (group) {
-      var wrap = aiEl('div', 'ai-opps');
-      wrap.appendChild(aiEl('h4', 'ai-h4', group.title));
-      if (group.intro) wrap.appendChild(aiEl('p', 'ai-body', group.intro));
+      var det = document.createElement('details');
+      det.className = 'ai-opps';
+      det.open = true;
+
+      var summary = aiEl('summary', 'ai-opps-sum');
+      summary.appendChild(aiEl('span', 'ai-h4', group.title));
+      summary.appendChild(aiEl('span', 'ai-opps-badge', fmt(group.items.length)));
+      det.appendChild(summary);
+
+      if (group.intro) det.appendChild(aiEl('p', 'ai-body', group.intro));
       var ul = aiEl('ul', 'ai-list');
       group.items.forEach(function (item) {
         var li = aiEl('li', 'ai-li');
@@ -1321,8 +1338,15 @@
         li.appendChild(document.createTextNode(item[1]));
         ul.appendChild(li);
       });
-      wrap.appendChild(ul);
-      root.appendChild(wrap);
+      det.appendChild(ul);
+      root.appendChild(det);
+      cards.push(det);
+    });
+
+    toggle.addEventListener('click', function () {
+      var anyOpen = cards.some(function (card) { return card.open; });
+      cards.forEach(function (card) { card.open = !anyOpen; });
+      toggle.textContent = anyOpen ? 'Buka semua' : 'Tutup semua';
     });
   }
 
