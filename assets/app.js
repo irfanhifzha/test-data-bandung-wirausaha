@@ -155,7 +155,7 @@
     return pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
   }
 
-  function renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal) {
+  function renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal, aiData) {
     var root = document.getElementById('aiReportRoot');
     if (!root) return;
 
@@ -177,7 +177,23 @@
     var body2 = document.createElement('p');
     body2.className = 'ai-body';
     body2.innerHTML = 'Di tingkat jenis usaha (detail), jenis terbanyak adalah <strong>' + cTopjenis.name + '</strong> dengan ' + fmt(cTopjenis.value) + ' catatan, diikuti oleh <strong>' + jenisTop[1].name + '</strong> (' + fmt(jenisTop[1].value) + ') dan <strong>' + jenisTop[2].name + '</strong> (' + fmt(jenisTop[2].value) + '). Kecamatan dengan kontribusi terbanyak (setelah pembersihan duplikat) adalah <strong>' + cTopkec.name + '</strong> (' + fmt(cTopkec.value) + ' catatan unik).';
+
+    if (aiData) {
+      var top5SectorShare = 0;
+      var top5SectorLabel = [];
+      for (var si = 0; si < Math.min(5, aiData.sectorTop.length); si++) {
+        top5SectorShare += aiData.sectorTop[si].value;
+        top5SectorLabel.push(aiData.sectorTop[si].name + ' (' + fmtPct(aiData.sectorTop[si].value, sectorTotal) + ')');
+      }
+      body2.innerHTML += ' Lima sektor teratas bersama-sama menampung ' + fmtPct(top5SectorShare, sectorTotal) + ' catatan: ' + top5SectorLabel.join(', ') + '. Tercatat ' + fmt(aiData.jenisTop.length) + ' jenis usaha berbeda dan ' + fmt(aiData.kelurahanCount) + ' kelurahan, jadi datanya cukup beragam, tetapi terkonsentrasi di beberapa kelompok besar.';
+    }
     root.appendChild(body2);
+
+    if (aiData) {
+      renderAIExplorer(root, aiData, sectorColor);
+      renderAIYearSection(root, aiData);
+      renderAISectorYearMatrix(root, aiData);
+    }
 
     var explain = document.createElement('h3');
     explain.className = 'ai-h';
@@ -216,6 +232,10 @@
     nuance.textContent = 'Singkatnya: Perdagangan adalah kelompok label terbesar bagi pemilik usaha, sedangkan Kuliner dan F&B adalah cluster sektor terbesar setelah sistem mengelompokkan jenis-jenis makanan/minuman. Keduanya benar dalam skala berbeda.';
     root.appendChild(nuance);
 
+    if (aiData) {
+      renderAIQualitySection(root, aiData, rawTotal, dedupeExact, dedupeXYear, uniqTotal);
+    }
+
     var oppHeader = document.createElement('h3');
     oppHeader.className = 'ai-h';
     oppHeader.textContent = 'Peluang bisnis & strategi (berdasarkan pola data, bukan mutlak)';
@@ -226,34 +246,366 @@
     oppNote.textContent = 'Data ini tidak 100% akurat (human error input, klasifikasi otomatis, duplikat). Gunakan hasil ini sebagai bahan eksplorasi, bukan keputusan investasi tanpa verifikasi.';
     root.appendChild(oppNote);
 
-    var opps = [
-      ['Kuliner & F&B sebagai hulu yang terbukti padat', 'Karena sektor ini paling banyak catatan, peluang riil ada di supply-chain makanan/minuman: supplier bahan baku lokal, distributor kemasan, usaha delivery/aggregator mikro, atau bantuan operasional (dokumen halal, lisensi, standar higienitas) bagi warteg/kopi/mie mikro.' ],
-      ['Fokus pada "jualan" yang ternyata makanan', 'Banyak usaha yang terlabel Perdagangan tapi fokusnya food. Strategi: tawarkan layanan yang menjembatani label umum dengan kebutuhan spesifik makanan (konsultasi menu, packaging, lisensi mikro, pemasaran harga supplier, jaringan pickup/antrian).' ],
-      ['Kecamatan terpadat sebagai titik layanan', cTopkec ? ('Berdasarkan pola unik, ' + cTopkec.name + ' mencatatkan kontribusi terbanyak. Misalkan titik tersebut cocok untuk: gerai mikro, layanan F&B pop-up, atau jaringan agen/warung yang melayani kecamatan sekitar. Pastikan diverifikasi dengan lapangan karena angka bisa bergeser akibat duplikat & kualitas data.' ) : 'Kecamatan dengan kontribusi terbanyak (setelah pembersihan) bisa jadi titik layanan yang masuk akal untuk gerai mikro atau jaringan F&B.' ],
-      ['Fashion & Konveksi dan Jasa sebagai diversifikasi', 'Fashion & Konveksi dan Jasa & Keterampilan adalah sektor besar berikutnya. Peluang bisa berupa: jasa produksi skala kecil, agen bahan tekstil, pelatihan keterampilan (seperti dataset pelatihan yang juga tersedia di dashboard), atau jasa penunjang usaha (desain, pemasaran, admin mikro).' ],
-      ['Teknologi & Kreatif sebagai peningkat efisiensi', 'Meski lebih kecil jumlahnya, sektor Teknologi & Kreatif bisa jadi kandidat untuk layanan efisiensi: QR/order digital, manajemen stok sederhana, atau konten promosi untuk usaha kuliner & fashion.' ],
-      ['Hati-hati dengan duplikat & label tidak lengkap', 'Ada catatan duplikat identik dan lintas tahun yang besar, serta catatan "Tidak tercatat". Jangan mengambil angka sebagai fakta mutlak. Lebih baik: verifikasi di lapangan atau bandingkan dengan sumber resmi sebelum memakai untuk keputusan bisnis.' ],
+    var topSectorShareTxt = aiData ? fmtPct(aiData.sectorTop[0].value, aiData.sectorTotal) : '\u2014';
+    var topKecShareTxt = aiData ? fmtPct(aiData.kecTop[0].value, aiData.rows.length) : '\u2014';
+    var top3KecTxt = aiData ? aiData.kecTop.slice(0, 3).map(function (k) { return k.name; }).join(', ') : '';
+    var typeLabelShare = aiData ? fmtPct(jenisTop[0].value, aiData.jenisTotal) : '';
+
+    var yearSpanTxt = aiData ? (aiData.yearKeys.length > 1 ? aiData.yearKeys[0] + '\u2013' + aiData.yearKeys[aiData.yearKeys.length - 1] : (aiData.yearKeys[0] || '\u2014')) : '\u2014';
+    var repeatTxt = aiData ? (fmt(aiData.repeatEntrepreneurs) + ' pengusaha tercatat di lebih dari satu tahun') : 'sebagian pengusaha tercatat di lebih dari satu tahun';
+
+    var groups = [
+      {
+        title: '1. Hulu: bahan baku, peralatan, dan produksi',
+        intro: 'Karena Kuliner & F&B memuat ' + topSectorShareTxt + ' catatan, permintaan paling awal muncul di sekitar dapur dan produksi, bukan di etalase.',
+        items: [
+          ['Pemasok bahan baku lokal', 'Kebutuhan beras, tepung, minyak, kopi, dan bahan segar tersebar di banyak usaha kecil. Peluang: distributor skala lingkungan dengan pengiriman rutin dan harga grosir bersyarat.'],
+          ['Kemasan dan label makanan', 'Usaha kuliner mikro butuh kemasan siap pakai dan label sederhana. Peluang: penjualan kemasan satuan, cetak label pesanan kecil, dan desain kemasan murah.'],
+          ['Peralatan dan layanan dapur', 'Peluang: penjualan atau sewa peralatan (mesin kopi, oven, freezer kecil), jasa perawatan, dan penyediaan gas/air bersih untuk usaha makan.'],
+          ['Bahan tekstil dan aksesori fashion', 'Sektor Fashion & Konveksi adalah kelompok besar berikutnya. Peluang: penyedia kain, benang, aksesori, serta jasa obras dan permak untuk produsen kecil.'],
+        ]
+      },
+      {
+        title: '2. Distribusi dan pemasaran',
+        items: [
+          ['Distribusi dan titip jual', 'Peluang: layanan antar terjadwal untuk usaha kuliner, titip jual di warung/toko, dan agen wilayah yang mengumpulkan produk dari beberapa produsen kecil.'],
+          ['Katalog dan pesanan digital', 'Usaha mikro butuh cara sederhana menerima pesanan: katalog WhatsApp, QR menu, dan pencatatan pesanan. Peluang: jasa pembuatan dan pengelolaan sistem sederhana.'],
+          ['Foto dan konten produk', 'Hampir semua sektor butuh foto untuk marketplace dan media sosial. Peluang: paket foto produk murah, video pendek, dan penulisan deskripsi produk.'],
+          ['Pemasaran berbasis kecamatan', 'Dengan ' + topKecShareTxt + ' catatan terpusat di kecamatan teratas, kampanye lokal per kecamatan lebih masuk akal daripada iklan kota-wide yang mahal.'],
+        ]
+      },
+      {
+        title: '3. Jasa penunjang usaha',
+        items: [
+          ['Legalitas, halal, dan izin mikro', 'Kebutuhan lintas sektor, terutama makanan. Peluang: pendampingan NIB, sertifikasi halal, izin usaha mikro, dan konsultasi keamanan pangan.'],
+          ['Pembukuan dan administrasi', 'Usaha kecil sering mencampur uang pribadi dan usaha. Peluang: jasa pembukuan sederhana, rekap harian, dan pendampingan pajak dasar.'],
+          ['Perawatan peralatan', 'Mesin kopi, oven, mesin jahit, dan alat rias perlu servis berkala. Peluang: layanan panggilan untuk perawatan dan perbaikan cepat.'],
+          ['Desain merek dan kemasan', 'Peluang: pembuatan logo, kemasan, dan materi promosi untuk usaha yang baru mulai. Nilai jualnya naik saat produk terlihat layak dijual di toko.'],
+        ]
+      },
+      {
+        title: '4. Wilayah dan target pasar',
+        intro: 'Tiga kecamatan teratas: ' + top3KecTxt + '. Konsentrasi ini adalah titik awal eksplorasi, bukan jaminan permintaan.',
+        items: [
+          ['Gerai mikro di kecamatan terpadat', 'Uji satu titik di ' + (aiData && aiData.kecTop[0] ? aiData.kecTop[0].name : 'kecamatan teratas') + ' sebelum menambah lokasi. Ukur jumlah transaksi harian, bukan hanya rasa ramai.'],
+          ['Layanan antar lintas kecamatan', 'Kepadatan usaha di beberapa kecamatan menciptakan rute antar yang bisa dilayani satu kendaraan dengan jadwal tetap.'],
+          ['Klaster jenis per kecamatan', 'Beberapa kecamatan punya jenis usaha dominan berbeda. Gunakan tab eksplorasi untuk melihat jenis terbanyak per kecamatan sebelum memilih produk.'],
+          ['Hindari asumsi rata', 'Rata-rata kota menyembunyikan perbedaan antarkecamatan. Selalu cek angka per wilayah, jangan hanya total.'],
+        ]
+      },
+      {
+        title: '5. Kelembagaan, pembiayaan, dan pelatihan',
+        intro: repeatTxt + '.',
+        items: [
+          ['Pendampingan pascapelatihan', 'Hubungkan data pelatihan (barista, fotografi, menjahit, tata rias) dengan pendampingan usaha agar keterampilan berubah menjadi usaha.'],
+          ['Pembiayaan mikro bertahap', 'Alumni pelatihan lebih siap menerima pinjaman kecil, tetapi butuh pendampingan arus kas dan pencatatan penjualan.'],
+          ['Komunitas dan koperasi', 'Pengusaha dengan usaha sejenis di satu kecamatan bisa membeli bahan bersama, berbagi antar, atau membuat katalog kolektif.'],
+          ['Kemitraan penyelenggara pelatihan', 'Peluang bagi lembaga pelatihan: paket kelas + pendampingan + penyaluran kerja, bukan hanya kelas sekali jalan.'],
+        ]
+      },
+      {
+        title: '6. Risiko dan cara menguji sebelum eksekusi',
+        intro: 'Peringkat menunjukkan kepadatan catatan, bukan permintaan, omzet, atau profitabilitas. Perlakukan semua di atas sebagai hipotesis.',
+        items: [
+          ['Validasi lapangan', 'Wawancarai 10\u201315 calon pelanggan dan 3\u20135 pesaing di satu kecamatan sebelum menyewa tempat atau membeli stok.'],
+          ['Ukur kompetisi dan daya beli', 'Dataset tidak mencatat jumlah pesaing nyata, harga, atau pendapatan. Hitung sendiri dalam radius layanan.'],
+          ['Batas data dan duplikat', 'Ada duplikat identik dan lintas tahun di dataset mentah; angka pada tampilan ini sudah mengikuti filter dedupe. Tetap ada risiko salah label dan nama ganda.'],
+          ['Uji bertahap', 'Mulai dari skala terkecil yang bisa dijual (pre-order, titip jual, satu hari per minggu), lalu tambah kapasitas hanya bila ada bukti penjualan berulang.'],
+        ]
+      },
     ];
 
-    var oppList = document.createElement('ul');
-    oppList.className = 'ai-list';
-    opps.forEach(function (item) {
-      var li = document.createElement('li');
-      li.className = 'ai-li';
-      var strong = document.createElement('strong');
-      strong.textContent = item[0] + ': ';
-      li.appendChild(strong);
-      var txt = document.createTextNode(item[1]);
-      li.appendChild(txt);
-      oppList.appendChild(li);
-    });
-    root.appendChild(oppList);
+    renderAIOpportunityGroups(root, groups);
+
+    if (aiData) {
+      renderAIMethodology(root);
+    }
 
     var closing = document.createElement('p');
     closing.className = 'ai-closing';
     closing.textContent = 'Kesimpulan: pola yang paling masuk akal adalah banyak usaha mikro Bandung berpotensi makanan/minuman (F&B), tetapi formulirnya sering tertulis "Perdagangan". Ini menjelaskan perbedaan antara jenis usaha terbanyak dan sektor terbesar. Untuk keputusan bisnis, temukan pola ini sebagai sinyal, lalu verifikasi dengan cek lapangan atau data resmi lain.';
-    root.appendChild(closing);
+        root.appendChild(closing);
   }
+
+  function aiEl(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function aiAddMetaRow(root, label, value) {
+    if (!root) return;
+    var box = root.querySelector('.ai-meta');
+    if (!box) return;
+    var row = aiEl('div', 'ai-meta-row');
+    row.appendChild(aiEl('span', 'ai-meta-label', label));
+    var val = aiEl('span', 'ai-meta-val', value);
+    val.title = value;
+    row.appendChild(val);
+    box.appendChild(row);
+  }
+
+  function renderAIWiraMetaExtra(root, d) {
+    if (!root || !d) return;
+    var first = d.yearKeys[0];
+    var last = d.yearKeys[d.yearKeys.length - 1];
+    var peak = null;
+    var peakVal = 0;
+    d.yearKeys.forEach(function (y) {
+      if (d.yearCounts[y] > peakVal) { peak = y; peakVal = d.yearCounts[y]; }
+    });
+    aiAddMetaRow(root, 'Rentang tahun pada tampilan', first ? (first === last ? first : first + '\u2013' + last) : '\u2014');
+    aiAddMetaRow(root, 'Tahun dengan catatan terbanyak', peak ? peak + ' (' + fmt(peakVal) + ')' : '\u2014');
+    aiAddMetaRow(root, 'Pengusaha muncul di >1 tahun', fmt(d.repeatEntrepreneurs) + ' dari ' + fmt(d.uniqueEntrepreneurs) + ' (' + fmtPct(d.repeatEntrepreneurs, d.uniqueEntrepreneurs) + ')');
+    aiAddMetaRow(root, 'Kecamatan / kelurahan tercatat', fmt(d.kecTop.length) + ' kec \u00b7 ' + fmt(d.kelurahanCount) + ' kel');
+  }
+
+  function renderAIExplorer(root, d, colorFor) {
+    root.appendChild(aiEl('h3', 'ai-h', 'Eksplorasi peringkat (interaktif)'));
+    root.appendChild(aiEl('p', 'ai-body', 'Pilih dimensi dan jumlah baris. Klik satu baris untuk membuka rincian di dalamnya. Semua angka mengikuti filter yang sedang aktif.'));
+
+    var kecSum = d.kecTop.reduce(function (acc, item) { return acc + item.value; }, 0);
+    var views = [
+      { id: 'sektor', label: 'Sektor', list: d.sectorTop, total: d.sectorTotal, colored: true },
+      { id: 'jenis', label: 'Jenis usaha', list: d.jenisTop, total: d.jenisTotal, colored: false },
+      { id: 'kecamatan', label: 'Kecamatan', list: d.kecTop, total: kecSum, colored: false },
+      { id: 'kelurahan', label: 'Kelurahan', list: d.kelList, total: kecSum, colored: false }
+    ];
+
+    var current = views[0];
+    var limit = 10;
+
+    var controls = aiEl('div', 'ai-controls');
+    var seg = aiEl('div', 'ai-seg');
+    seg.setAttribute('role', 'tablist');
+    var rankBox = aiEl('div', 'ai-ranks');
+
+    var selectWrap = aiEl('label', 'ai-select-wrap');
+    selectWrap.appendChild(document.createTextNode('Tampilkan '));
+    var select = document.createElement('select');
+    select.className = 'ai-select';
+    [{ v: '5', t: '5 baris' }, { v: '10', t: '10 baris' }, { v: '15', t: '15 baris' }, { v: 'all', t: 'semua' }].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt.v;
+      o.textContent = opt.t;
+      if (opt.v === '10') o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener('change', function () {
+      limit = select.value === 'all' ? 'all' : Number(select.value) || 10;
+      draw();
+    });
+    selectWrap.appendChild(select);
+
+    function subList(viewId, item) {
+      if (viewId === 'sektor') return { title: 'Jenis usaha di dalam sektor ini', list: d.toSortedList(d.jenisBySector[item.name] || {}) };
+      if (viewId === 'jenis') return { title: 'Kecamatan terbanyak untuk jenis ini', list: d.toSortedList(d.kecByJenis[item.name] || {}) };
+      if (viewId === 'kecamatan') return { title: 'Jenis usaha terbanyak di kecamatan ini', list: d.toSortedList(d.jenisByKec[item.name] || {}) };
+      var kec = (item.key || '').split('|')[0];
+      return { title: 'Jenis usaha terbanyak di kecamatan ' + kec, list: d.toSortedList(d.jenisByKec[kec] || {}) };
+    }
+
+    function draw() {
+      rankBox.textContent = '';
+      var list = current.list;
+      var max = list.length ? list[0].value : 0;
+      var slice = limit === 'all' ? list : list.slice(0, limit);
+
+      slice.forEach(function (item) {
+        var btn = aiEl('button', 'ai-rank-row');
+        btn.type = 'button';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.appendChild(aiEl('span', 'ai-rank-name', item.label || item.name));
+
+        var track = aiEl('span', 'ai-rank-track');
+        var fill = aiEl('span', 'ai-rank-fill');
+        fill.style.width = max ? Math.max(1, Math.round((item.value / max) * 100)) + '%' : '0%';
+        if (current.colored && typeof colorFor === 'function') fill.style.background = colorFor(item.name);
+        track.appendChild(fill);
+        btn.appendChild(track);
+
+        var val = aiEl('span', 'ai-rank-val');
+        val.appendChild(aiEl('span', 'ai-rank-num', fmt(item.value)));
+        val.appendChild(aiEl('small', 'ai-rank-pct', fmtPct(item.value, current.total)));
+        btn.appendChild(val);
+
+        var detail = aiEl('div', 'ai-detail');
+        detail.hidden = true;
+        btn.addEventListener('click', function () {
+          var open = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          if (open) { detail.hidden = true; return; }
+          if (!detail.childNodes.length) {
+            var info = subList(current.id, item);
+            detail.appendChild(aiEl('p', 'ai-detail-title', info.title));
+            if (!info.list.length) {
+              detail.appendChild(aiEl('p', 'ai-detail-empty', 'Tidak ada rincian untuk baris ini.'));
+            }
+            info.list.slice(0, 5).forEach(function (sub) {
+              var row = aiEl('div', 'ai-detail-row');
+              row.appendChild(aiEl('span', 'ai-detail-name', sub.name));
+              row.appendChild(aiEl('span', 'ai-detail-val', fmt(sub.value) + ' \u00b7 ' + fmtPct(sub.value, item.value)));
+              detail.appendChild(row);
+            });
+          }
+          detail.hidden = false;
+        });
+
+        rankBox.appendChild(btn);
+        rankBox.appendChild(detail);
+      });
+    }
+
+    views.forEach(function (view, index) {
+      var b = aiEl('button', 'ai-seg-btn' + (index === 0 ? ' is-active' : ''), view.label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        current = view;
+        Array.prototype.forEach.call(seg.children, function (child) {
+          child.classList.toggle('is-active', child === b);
+          child.setAttribute('aria-selected', child === b ? 'true' : 'false');
+        });
+        draw();
+      });
+      seg.appendChild(b);
+    });
+
+    controls.appendChild(seg);
+    controls.appendChild(selectWrap);
+    root.appendChild(controls);
+    root.appendChild(rankBox);
+    draw();
+  }
+
+  function renderAIYearSection(root, d) {
+    root.appendChild(aiEl('h3', 'ai-h', 'Tren antartahun'));
+    if (!d.yearKeys.length) {
+      root.appendChild(aiEl('p', 'ai-body', 'Tampilan ini tidak memiliki kolom tahun yang bisa dibaca, sehingga tren antartahun tidak dapat dihitung.'));
+      return;
+    }
+
+    var total = d.rows.length;
+    var max = 0;
+    var peak = d.yearKeys[0];
+    d.yearKeys.forEach(function (y) {
+      if (d.yearCounts[y] > max) { max = d.yearCounts[y]; peak = y; }
+    });
+
+    var first = d.yearKeys[0];
+    var last = d.yearKeys[d.yearKeys.length - 1];
+    var growth = '';
+    if (first !== last && d.yearCounts[first]) {
+      var pct = ((d.yearCounts[last] - d.yearCounts[first]) / d.yearCounts[first]) * 100;
+      growth = ' Dari ' + first + ' ke ' + last + ', jumlah catatan ' + (pct >= 0 ? 'naik ' : 'turun ') + Math.abs(pct).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%.';
+    }
+
+    root.appendChild(aiEl('p', 'ai-body', 'Catatan pada tampilan ini tersebar dari ' + first + ' sampai ' + last + '. Tahun dengan catatan terbanyak adalah ' + peak + ' (' + fmt(d.yearCounts[peak]) + ' catatan, ' + fmtPct(d.yearCounts[peak], total) + ').' + growth + ' Angka ini menghitung catatan, bukan pengusaha unik per tahun.'));
+
+    var chart = aiEl('div', 'ai-bars');
+    d.yearKeys.forEach(function (y) {
+      var row = aiEl('div', 'ai-bar-row');
+      row.title = y + ': ' + fmt(d.yearCounts[y]) + ' catatan';
+      row.appendChild(aiEl('span', 'ai-bar-label', y));
+      var track = aiEl('div', 'ai-bar-track');
+      var fill = aiEl('div', 'ai-bar-fill');
+      fill.style.width = max ? Math.max(1, Math.round((d.yearCounts[y] / max) * 100)) + '%' : '0%';
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(aiEl('span', 'ai-bar-val', fmt(d.yearCounts[y]) + ' \u00b7 ' + fmtPct(d.yearCounts[y], total)));
+      chart.appendChild(row);
+    });
+    root.appendChild(chart);
+
+    root.appendChild(aiEl('p', 'ai-caution', 'Lonjakan atau penurunan bisa berasal dari perubahan cara pencatatan, bukan hanya dari perubahan jumlah usaha. Data tidak mencatat kapan usaha berhenti, jadi tren ini bukan ukuran kelangsungan usaha.'));
+  }
+
+  function renderAISectorYearMatrix(root, d) {
+    if (!d.yearKeys.length || d.sectorTop.length < 2) return;
+    root.appendChild(aiEl('h3', 'ai-h', 'Komposisi sektor per tahun'));
+    root.appendChild(aiEl('p', 'ai-body', 'Jumlah catatan unik per sektor dan tahun. Warna lebih gelap berarti porsi sektor itu lebih besar pada tahun tersebut. Tabel bisa digeser ke samping di layar kecil.'));
+
+    var sectors = d.sectorTop.slice(0, 8);
+    var yearMax = {};
+    d.yearKeys.forEach(function (y) {
+      var m = 0;
+      sectors.forEach(function (s) {
+        var v = (d.sectorByYear[s.name] || {})[y] || 0;
+        if (v > m) m = v;
+      });
+      yearMax[y] = m || 1;
+    });
+
+    var wrap = aiEl('div', 'ai-table-wrap');
+    var table = aiEl('table', 'ai-table');
+    var thead = document.createElement('thead');
+    var hr = document.createElement('tr');
+    hr.appendChild(aiEl('th', 'ai-rowhead', 'Sektor'));
+    d.yearKeys.forEach(function (y) { hr.appendChild(aiEl('th', 'ai-num', y)); });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    sectors.forEach(function (s) {
+      var tr = document.createElement('tr');
+      tr.appendChild(aiEl('th', 'ai-rowhead', s.name));
+      d.yearKeys.forEach(function (y) {
+        var v = (d.sectorByYear[s.name] || {})[y] || 0;
+        var td = aiEl('td', 'ai-num', v ? fmt(v) : '\u00b7');
+        if (v) {
+          var alpha = 0.06 + 0.5 * (v / yearMax[y]);
+          td.style.background = 'rgba(37, 99, 235, ' + alpha.toFixed(2) + ')';
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    root.appendChild(wrap);
+    root.appendChild(aiEl('p', 'ai-caution', 'Hanya 8 sektor teratas yang ditampilkan. Kolom tahun kosong berarti tidak ada catatan pada tahun itu, bisa karena memang tidak ada atau karena data belum terkumpul.'));
+  }
+
+  function renderAIQualitySection(root, d, rawTotal, dedupeExact, dedupeXYear, uniqTotal) {
+    root.appendChild(aiEl('h3', 'ai-h', 'Kualitas data & keterbatasan'));
+    var meta = state.meta || {};
+    var list = aiEl('ul', 'ai-list');
+
+    function addItem(label, text) {
+      var li = aiEl('li', 'ai-li');
+      li.appendChild(aiEl('strong', '', label + ': '));
+      li.appendChild(document.createTextNode(text));
+      list.appendChild(li);
+    }
+
+    var exactRaw = typeof meta.exactDuplicates === 'number' ? meta.exactDuplicates : dedupeExact;
+    var crossRaw = typeof meta.crossYearDuplicates === 'number' ? meta.crossYearDuplicates : dedupeXYear;
+    addItem('Duplikasi mentah', fmt(exactRaw) + ' baris identik dan ' + fmt(crossRaw) + ' baris berulang lintas tahun di dataset penuh. Tab ini memakai tampilan yang sudah Anda filter, jadi angka peringkat di atas tidak menghitung baris yang tersembunyi.');
+    addItem('Ukuran sampel', fmt(uniqTotal) + ' catatan unik dari ' + fmt(rawTotal) + ' catatan pada tampilan ini (' + fmtPct(uniqTotal, rawTotal) + '). Semakin banyak filter yang dipasang, semakin kecil sampel dan semakin lemah generalisasinya.');
+    addItem('Label kosong', fmt(d.missingSector) + ' catatan tanpa sektor (' + fmtPct(d.missingSector, rawTotal) + ') dan ' + fmt(d.missingJenis) + ' tanpa jenis usaha. Catatan seperti ini biasanya masuk ke kelompok "Tidak tercatat" dan bisa menggeser peringkat.');
+    addItem('Konsentrasi wilayah', 'Kecamatan teratas (' + (d.kecTop[0] ? d.kecTop[0].name : '\u2014') + ') memuat ' + fmtPct(d.kecTop[0] ? d.kecTop[0].value : 0, rawTotal) + ' catatan; lima kecamatan teratas memuat ' + fmtPct(d.top5KecShare, rawTotal) + '. Ini indikasi kepadatan, bukan ukuran pasar riil.');
+    addItem('Pengusaha berulang', fmt(d.multiRecordEntrepreneurs) + ' nama muncul di lebih dari satu baris dan ' + fmt(d.repeatEntrepreneurs) + ' nama tercatat pada lebih dari satu tahun. Sebagian bisa jadi orang yang sama dengan ejaan berbeda, jadi jumlah pengusaha unik bersifat perkiraan.');
+    addItem('Klasifikasi otomatis', 'Sektor adalah hasil pengelompokan otomatis atas jenis usaha. Dua pengusaha dengan usaha mirip bisa masuk sektor berbeda bila tulisannya berbeda, dan sebaliknya. Karena itu jenis usaha dan sektor tidak selalu sejalan (lihat bagian Kuliner vs Perdagangan).');
+
+    root.appendChild(list);
+  }
+
+  function renderAIMethodology(root) {
+    var det = document.createElement('details');
+    det.className = 'ai-details';
+    var summary = aiEl('summary', '', 'Cara angka ini dihitung dan batasannya');
+    det.appendChild(summary);
+    var p = aiEl('p', 'ai-body');
+    p.textContent = 'Semua hitungan memakai baris yang lolos filter dashboard. Peringkat sektor, jenis usaha, kecamatan, dan kelurahan dihitung dari jumlah catatan, bukan jumlah pengusaha. Pengusaha unik didekati dengan pasangan kecamatan + nama (huruf kecil), sehingga nama sama di kecamatan berbeda dihitung terpisah. Duplikat identik dan duplikat lintas tahun mengikuti sakelar filter yang aktif. Tren antartahun memakai tahun yang tertulis di data; tahun kosong tidak dimasukkan ke grafik. Angka pada tabel komposisi sektor per tahun juga berasal dari tampilan yang sama, bukan dataset mentah.';
+    det.appendChild(p);
+    var p2 = aiEl('p', 'ai-body');
+    p2.textContent = 'Keterbatasan utama: data berasal dari input petugas, bukan sensus; tidak ada informasi omzet, jumlah karyawan, atau status usaha; sektor dikelompokkan otomatis; dan tidak ada pelacakan apakah usaha masih berjalan. Gunakan laporan ini untuk mengarahkan pertanyaan dan prioritas, bukan sebagai dasar tunggal keputusan bisnis.';
+    det.appendChild(p2);
+    root.appendChild(det);
+  }
+
 
   var collatorId = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('id') : null;
   var collatorIdNum = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('id', { numeric: true, sensitivity: 'base' }) : null;
@@ -668,11 +1020,8 @@
       else if (r.isCrossYearDup) dedupeXYear++;
       else uniqRows.push(r);
 
-      if (r.owner) {
-        var okey = r.owner.toLowerCase();
-        owners[okey] = owners[okey] || {};
-        owners[okey][r.kecamatan] = owners[okey][r.kecamatan] || 0;
-        owners[okey][r.kecamatan]++;
+      if (r._ownerKey) {
+        owners[r._ownerKey] = true;
       }
 
       var s = r.sektor || 'Tidak tercatat';
@@ -705,19 +1054,276 @@
     var sectorTotal = Object.keys(sectors).reduce(function (acc, k) { return acc + sectors[k]; }, 0);
     var jenisTotal = Object.keys(jenisList).reduce(function (acc, k) { return acc + jenisList[k]; }, 0);
 
-    function topSlice(list, n) {
-      return list.slice(0, n);
+    // ---- extra structures for the deeper report ----
+    var yearCounts = {};
+    var kelCounts = {};
+    var kelKec = {};
+    var sectorByYear = {};
+    var jenisBySector = {};
+    var jenisByKec = {};
+    var kecByJenis = {};
+    var ownerYearSets = {};
+    var ownerRowCounts = {};
+    var missingSector = 0;
+    var missingJenis = 0;
+
+    for (var xi = 0; xi < rows.length; xi++) {
+      var xr = rows[xi];
+      var xYear = xr.tahun || 'Tidak tercatat';
+      var xSector = xr.sektor || 'Tidak tercatat';
+      var xJenis = xr.jenis_usaha || 'Tidak tercatat';
+      var xKec = xr.kecamatan || 'Tidak tercatat';
+
+      yearCounts[xYear] = (yearCounts[xYear] || 0) + 1;
+      if (!xr.sektor) missingSector++;
+      if (!xr.jenis_usaha) missingJenis++;
+
+      if (xr.kelurahan) {
+        var kelKey = xKec + '|' + xr.kelurahan;
+        kelCounts[kelKey] = (kelCounts[kelKey] || 0) + 1;
+        kelKec[kelKey] = xKec;
+      }
+
+      sectorByYear[xSector] = sectorByYear[xSector] || {};
+      sectorByYear[xSector][xYear] = (sectorByYear[xSector][xYear] || 0) + 1;
+
+      jenisBySector[xSector] = jenisBySector[xSector] || {};
+      jenisBySector[xSector][xJenis] = (jenisBySector[xSector][xJenis] || 0) + 1;
+
+      jenisByKec[xKec] = jenisByKec[xKec] || {};
+      jenisByKec[xKec][xJenis] = (jenisByKec[xKec][xJenis] || 0) + 1;
+
+      kecByJenis[xJenis] = kecByJenis[xJenis] || {};
+      kecByJenis[xJenis][xKec] = (kecByJenis[xJenis][xKec] || 0) + 1;
+
+      if (xr._ownerKey) {
+        ownerYearSets[xr._ownerKey] = ownerYearSets[xr._ownerKey] || {};
+        ownerYearSets[xr._ownerKey][xYear] = 1;
+        ownerRowCounts[xr._ownerKey] = (ownerRowCounts[xr._ownerKey] || 0) + 1;
+      }
     }
+
+    var repeatEntrepreneurs = 0;
+    var multiRecordEntrepreneurs = 0;
+    Object.keys(ownerYearSets).forEach(function (ok) {
+      if (Object.keys(ownerYearSets[ok]).length > 1) repeatEntrepreneurs++;
+      if (ownerRowCounts[ok] > 1) multiRecordEntrepreneurs++;
+    });
+
+    var yearKeys = Object.keys(yearCounts).filter(function (y) { return y !== 'Tidak tercatat'; }).sort();
+    var tahunList = yearKeys.map(function (y) { return { name: y, value: yearCounts[y] }; });
+
+    var kelList = Object.keys(kelCounts).map(function (k) {
+      return { name: kelCounts[k] ? kelKec[k] : k, value: kelCounts[k], key: k };
+    }).sort(function (a, b) { return b.value - a.value; });
+    kelList.forEach(function (item) {
+      var parts = item.key.split('|');
+      item.label = parts[1] + ' \u00b7 ' + parts[0];
+    });
+
+    function toSortedList(obj) {
+      return Object.keys(obj).map(function (k) { return { name: k, value: obj[k] }; })
+        .sort(function (a, b) { return b.value - a.value || cmpId(a.name, b.name); });
+    }
+
+    var top5KecShare = kecTop.slice(0, 5).reduce(function (acc, item) { return acc + item.value; }, 0);
+    var aiData = {
+      rows: rows,
+      yearCounts: yearCounts,
+      yearKeys: yearKeys,
+      tahunList: tahunList,
+      kelList: kelList,
+      sectorByYear: sectorByYear,
+      jenisBySector: jenisBySector,
+      jenisByKec: jenisByKec,
+      kecByJenis: kecByJenis,
+      sectorTop: sectorTop,
+      jenisTop: jenisTop,
+      kecTop: kecTop,
+      sectorTotal: sectorTotal,
+      jenisTotal: jenisTotal,
+      uniqueEntrepreneurs: uniqueEntrepreneurs,
+      repeatEntrepreneurs: repeatEntrepreneurs,
+      multiRecordEntrepreneurs: multiRecordEntrepreneurs,
+      kelurahanCount: Object.keys(kelCounts).length,
+      missingSector: missingSector,
+      missingJenis: missingJenis,
+      top5KecShare: top5KecShare,
+      toSortedList: toSortedList
+    };
 
 
     // ---- render report ----
     renderAIHeader(meta, rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal);
-    renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal);
+    renderAIWiraMetaExtra($('aiReportRoot'), aiData);
+    renderAINarrative(rawTotal, dedupeExact, dedupeXYear, uniqTotal, uniqueEntrepreneurs, sectorTop, jenisTop, kecTop, sectorTotal, jenisTotal, aiData);
     host.appendChild($('aiReportRoot'));
   }
 
   function renderAITab() {
     renderAIAnalysisReport();
+  }
+
+  function renderAIGenericExplorer(root, views, colorFor) {
+    if (!views.length) return;
+    root.appendChild(aiEl('h3', 'ai-h', 'Eksplorasi peringkat (interaktif)'));
+    root.appendChild(aiEl('p', 'ai-body', 'Pilih dimensi dan jumlah baris. Klik satu baris untuk membuka rincian. Semua angka mengikuti filter yang sedang aktif.'));
+
+    var current = views[0];
+    var limit = 10;
+    var controls = aiEl('div', 'ai-controls');
+    var seg = aiEl('div', 'ai-seg');
+    seg.setAttribute('role', 'tablist');
+    var box = aiEl('div', 'ai-ranks');
+
+    var selectWrap = aiEl('label', 'ai-select-wrap');
+    selectWrap.appendChild(document.createTextNode('Tampilkan '));
+    var select = document.createElement('select');
+    select.className = 'ai-select';
+    [{ v: '5', t: '5 baris' }, { v: '10', t: '10 baris' }, { v: '15', t: '15 baris' }, { v: 'all', t: 'semua' }].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt.v;
+      o.textContent = opt.t;
+      if (opt.v === '10') o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener('change', function () {
+      limit = select.value === 'all' ? 'all' : Number(select.value) || 10;
+      draw();
+    });
+    selectWrap.appendChild(select);
+
+    function draw() {
+      box.textContent = '';
+      var list = current.list;
+      var max = list.length ? list[0].value : 0;
+      var slice = limit === 'all' ? list : list.slice(0, limit);
+
+      slice.forEach(function (item) {
+        var btn = aiEl('button', 'ai-rank-row');
+        btn.type = 'button';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.appendChild(aiEl('span', 'ai-rank-name', item.label || item.name));
+
+        var track = aiEl('span', 'ai-rank-track');
+        var fill = aiEl('span', 'ai-rank-fill');
+        fill.style.width = max ? Math.max(1, Math.round((item.value / max) * 100)) + '%' : '0%';
+        if (typeof colorFor === 'function') fill.style.background = colorFor(item.name, 0);
+        track.appendChild(fill);
+        btn.appendChild(track);
+
+        var val = aiEl('span', 'ai-rank-val');
+        val.appendChild(aiEl('span', 'ai-rank-num', fmt(item.value)));
+        val.appendChild(aiEl('small', 'ai-rank-pct', fmtPct(item.value, current.total)));
+        btn.appendChild(val);
+
+        var detail = aiEl('div', 'ai-detail');
+        detail.hidden = true;
+        btn.addEventListener('click', function () {
+          var open = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          if (open) { detail.hidden = true; return; }
+          if (!detail.childNodes.length) {
+            var info = current.sub(item);
+            detail.appendChild(aiEl('p', 'ai-detail-title', info.title));
+            if (!info.list.length) {
+              detail.appendChild(aiEl('p', 'ai-detail-empty', 'Tidak ada rincian untuk baris ini.'));
+            }
+            info.list.slice(0, 6).forEach(function (sub) {
+              var row = aiEl('div', 'ai-detail-row');
+              row.appendChild(aiEl('span', 'ai-detail-name', sub.name));
+              row.appendChild(aiEl('span', 'ai-detail-val', fmt(sub.value) + ' \u00b7 ' + fmtPct(sub.value, item.value)));
+              detail.appendChild(row);
+            });
+          }
+          detail.hidden = false;
+        });
+
+        box.appendChild(btn);
+        box.appendChild(detail);
+      });
+    }
+
+    views.forEach(function (view, index) {
+      var b = aiEl('button', 'ai-seg-btn' + (index === 0 ? ' is-active' : ''), view.label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        current = view;
+        Array.prototype.forEach.call(seg.children, function (child) {
+          child.classList.toggle('is-active', child === b);
+          child.setAttribute('aria-selected', child === b ? 'true' : 'false');
+        });
+        draw();
+      });
+      seg.appendChild(b);
+    });
+
+    controls.appendChild(seg);
+    controls.appendChild(selectWrap);
+    root.appendChild(controls);
+    root.appendChild(box);
+    draw();
+  }
+
+  function renderAIMatrixSection(root, title, desc, rowNames, colNames, getValue, note) {
+    if (!rowNames.length || !colNames.length) return;
+    root.appendChild(aiEl('h3', 'ai-h', title));
+    root.appendChild(aiEl('p', 'ai-body', desc));
+
+    var colMax = {};
+    colNames.forEach(function (col) {
+      var m = 0;
+      rowNames.forEach(function (row) {
+        var v = getValue(row, col);
+        if (v > m) m = v;
+      });
+      colMax[col] = m || 1;
+    });
+
+    var wrap = aiEl('div', 'ai-table-wrap');
+    var table = aiEl('table', 'ai-table');
+    var thead = document.createElement('thead');
+    var hr = document.createElement('tr');
+    hr.appendChild(aiEl('th', 'ai-rowhead', 'Kategori'));
+    colNames.forEach(function (col) { hr.appendChild(aiEl('th', 'ai-num', col)); });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    rowNames.forEach(function (row) {
+      var tr = document.createElement('tr');
+      tr.appendChild(aiEl('th', 'ai-rowhead', row));
+      colNames.forEach(function (col) {
+        var v = getValue(row, col);
+        var td = aiEl('td', 'ai-num', v ? fmt(v) : '\u00b7');
+        if (v) td.style.background = 'rgba(37, 99, 235, ' + (0.06 + 0.5 * (v / colMax[col])).toFixed(2) + ')';
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    root.appendChild(wrap);
+    if (note) root.appendChild(aiEl('p', 'ai-caution', note));
+  }
+
+  function renderAIOpportunityGroups(root, groups) {
+    groups.forEach(function (group) {
+      var wrap = aiEl('div', 'ai-opps');
+      wrap.appendChild(aiEl('h4', 'ai-h4', group.title));
+      if (group.intro) wrap.appendChild(aiEl('p', 'ai-body', group.intro));
+      var ul = aiEl('ul', 'ai-list');
+      group.items.forEach(function (item) {
+        var li = aiEl('li', 'ai-li');
+        li.appendChild(aiEl('strong', '', item[0] + ': '));
+        li.appendChild(document.createTextNode(item[1]));
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+      root.appendChild(wrap);
+    });
   }
 
   function renderAIPelatihanReport(rows) {
@@ -733,22 +1339,52 @@
 
     var total = 0;
     var cats = {};
+    var catPrograms = {};
+    var catByYear = {};
     var yearsMap = {};
+    var yearPrograms = {};
     var bidangMap = {};
     var lokasiMap = {};
     var lembagaMap = {};
+    var jenisByBidang = {};
+    var bidangByJenis = {};
+    var jenisByLokasi = {};
+    var lokasiByJenis = {};
+    var jenisByLembaga = {};
+    var lembagaByJenis = {};
+    var missingFields = 0;
+
+    function bump(map, key, value) {
+      map[key] = (map[key] || 0) + value;
+    }
 
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       var j = Number(r.jumlah) || 0;
       total += j;
       var c = r[catKey] || 'Tidak tercatat';
+      var y = r.tahun ? String(r.tahun) : 'Tidak tercatat';
       cats[c] = (cats[c] || 0) + j;
-      if (r.tahun) yearsMap[r.tahun] = (yearsMap[r.tahun] || 0) + j;
+      catPrograms[c] = (catPrograms[c] || 0) + 1;
+      yearsMap[y] = (yearsMap[y] || 0) + j;
+      yearPrograms[y] = (yearPrograms[y] || 0) + 1;
+      catByYear[c] = catByYear[c] || {};
+      catByYear[c][y] = (catByYear[c][y] || 0) + j;
+
       if (!isDasar) {
-        if (r.bidang) bidangMap[r.bidang] = (bidangMap[r.bidang] || 0) + j;
-        if (r.lokasi) lokasiMap[r.lokasi] = (lokasiMap[r.lokasi] || 0) + j;
-        if (r.lembaga) lembagaMap[r.lembaga] = (lembagaMap[r.lembaga] || 0) + j;
+        var b = r.bidang || 'Tidak tercatat';
+        var l = r.lokasi || 'Tidak tercatat';
+        var lm = r.lembaga || 'Tidak tercatat';
+        if (!r.bidang || !r.lokasi || !r.lembaga) missingFields++;
+        bump(bidangMap, b, j);
+        bump(lokasiMap, l, j);
+        bump(lembagaMap, lm, j);
+        bump(jenisByBidang[b] = jenisByBidang[b] || {}, c, j);
+        bump(bidangByJenis[c] = bidangByJenis[c] || {}, b, j);
+        bump(jenisByLokasi[l] = jenisByLokasi[l] || {}, c, j);
+        bump(lokasiByJenis[c] = lokasiByJenis[c] || {}, l, j);
+        bump(jenisByLembaga[lm] = jenisByLembaga[lm] || {}, c, j);
+        bump(lembagaByJenis[c] = lembagaByJenis[c] || {}, lm, j);
       }
     }
 
@@ -758,11 +1394,22 @@
     }
 
     var catList = toList(cats);
-    var yearKeys = Object.keys(yearsMap).sort();
+    var yearKeys = Object.keys(yearsMap).filter(function (y) { return y !== 'Tidak tercatat'; }).sort();
+    var yearList = yearKeys.map(function (y) { return { name: y, value: yearsMap[y] }; });
+    var bidangList = toList(bidangMap);
+    var lokasiList = toList(lokasiMap);
+    var lembagaList = toList(lembagaMap);
     var programs = rows.length;
     var avg = programs ? total / programs : 0;
     var topCat = catList[0] || { name: '\u2014', value: 0 };
     var secondCat = catList[1] || null;
+
+    var top3Share = catList.slice(0, 3).reduce(function (acc, item) { return acc + item.value; }, 0);
+    var biggestProgram = rows.slice().sort(function (a, b) { return (Number(b.jumlah) || 0) - (Number(a.jumlah) || 0); })[0];
+    var multiYearCats = 0;
+    catList.forEach(function (cat) {
+      if (Object.keys(catByYear[cat.name] || {}).filter(function (y) { return y !== 'Tidak tercatat'; }).length > 1) multiYearCats++;
+    });
 
     var peakYear = yearKeys.length
       ? yearKeys.reduce(function (best, y) { return yearsMap[y] > yearsMap[best] ? y : best; }, yearKeys[0])
@@ -782,10 +1429,16 @@
     var metaItems = [
       ['Total ' + metricLabel, fmt(total)],
       ['Jumlah program / kelas', fmt(programs) + ' baris'],
+      ['Kategori unik', fmt(catList.length)],
       ['Rentang tahun', yearKeys.length > 1 ? yearKeys[0] + '\u2013' + yearKeys[yearKeys.length - 1] : (yearKeys[0] || '\u2014')],
       ['Rata-rata peserta per program', fmt(Math.round(avg))],
-      ['Kategori terbanyak', topCat.name + ' (' + fmt(topCat.value) + ')']
+      ['Kategori terbanyak', topCat.name + ' (' + fmt(topCat.value) + ')'],
+      ['Konsentrasi 3 kategori teratas', fmtPct(top3Share, total)],
+      ['Program terbesar', biggestProgram ? ((biggestProgram[catKey] || '\u2014') + ' \u00b7 ' + fmt(biggestProgram.jumlah) + ' ' + unit) : '\u2014']
     ];
+    if (!isDasar) {
+      metaItems.push(['Bidang \u00b7 lokasi \u00b7 lembaga', fmt(bidangList.length) + ' bidang \u00b7 ' + fmt(lokasiList.length) + ' lokasi \u00b7 ' + fmt(lembagaList.length) + ' lembaga']);
+    }
     metaItems.forEach(function (item) {
       var row = document.createElement('div');
       row.className = 'ai-meta-row';
@@ -830,20 +1483,148 @@
         : 'Dataset masyarakat terkonsolidasi dalam satu tahun, sehingga lebih tepat dibaca sebagai potret program, bukan tren antartahun.');
     root.appendChild(p2);
 
-    if (!isDasar) {
-      var bidangList = toList(bidangMap);
-      var lokasiList = toList(lokasiMap);
-      var lembagaList = toList(lembagaMap);
-      if (bidangList.length) {
-        var p3 = document.createElement('p');
-        p3.className = 'ai-body';
-        p3.innerHTML = 'Dari sisi bidang, <strong>' + bidangList[0].name + '</strong> mendominasi dengan ' + fmtPct(bidangList[0].value, total) + ' peserta' +
-          (bidangList[1] ? ', disusul <strong>' + bidangList[1].name + '</strong> (' + fmtPct(bidangList[1].value, total) + ')' : '') + '. ' +
-          (lokasiList.length ? 'Lokasi program paling sering muncul: <strong>' + lokasiList[0].name + '</strong>' : '') +
-          (lembagaList.length ? ', dengan lembaga mitra terbanyak <strong>' + lembagaList[0].name + '</strong> (' + fmt(lembagaList[0].value) + ' ' + unit + ').' : '.');
-        root.appendChild(p3);
-      }
+    if (!isDasar && bidangList.length) {
+      var p3 = document.createElement('p');
+      p3.className = 'ai-body';
+      p3.innerHTML = 'Dari sisi bidang, <strong>' + bidangList[0].name + '</strong> mendominasi dengan ' + fmtPct(bidangList[0].value, total) + ' peserta' +
+        (bidangList[1] ? ', disusul <strong>' + bidangList[1].name + '</strong> (' + fmtPct(bidangList[1].value, total) + ')' : '') + '. ' +
+        (lokasiList.length ? 'Lokasi program paling sering muncul: <strong>' + lokasiList[0].name + '</strong>' : '') +
+        (lembagaList.length ? ', dengan lembaga mitra terbanyak <strong>' + lembagaList[0].name + '</strong> (' + fmt(lembagaList[0].value) + ' ' + unit + ').' : '.');
+      root.appendChild(p3);
     }
+
+    // ---- interactive explorer ----
+    var views;
+    if (isDasar) {
+      views = [
+        {
+          id: 'pelatihan', label: 'Pelatihan', list: catList, total: total,
+          sub: function (item) {
+            return { title: 'Peserta per tahun', list: toList(catByYear[item.name] || {}) };
+          }
+        },
+        {
+          id: 'tahun', label: 'Tahun', list: yearList, total: total,
+          sub: function (item) {
+            var list = catList.filter(function (cat) {
+              return (catByYear[cat.name] || {})[item.name];
+            }).map(function (cat) {
+              return { name: cat.name, value: catByYear[cat.name][item.name] };
+            }).sort(function (a, b) { return b.value - a.value; });
+            return { title: 'Pelatihan dengan peserta terbanyak pada tahun ' + item.name, list: list };
+          }
+        }
+      ];
+    } else {
+      views = [
+        {
+          id: 'jenis', label: 'Jenis', list: catList, total: total,
+          sub: function (item) {
+            var subs = toList(bidangByJenis[item.name] || {}).map(function (x) {
+              return { name: 'Bidang: ' + x.name, value: x.value };
+            });
+            toList(lokasiByJenis[item.name] || {}).slice(0, 2).forEach(function (x) {
+              subs.push({ name: 'Lokasi: ' + x.name, value: x.value });
+            });
+            toList(lembagaByJenis[item.name] || {}).slice(0, 2).forEach(function (x) {
+              subs.push({ name: 'Lembaga: ' + x.name, value: x.value });
+            });
+            return { title: 'Bidang, lokasi, dan lembaga terkait', list: subs };
+          }
+        },
+        {
+          id: 'bidang', label: 'Bidang', list: bidangList, total: total,
+          sub: function (item) {
+            return { title: 'Jenis pelatihan di bidang ini', list: toList(jenisByBidang[item.name] || {}) };
+          }
+        },
+        {
+          id: 'lokasi', label: 'Lokasi', list: lokasiList, total: total,
+          sub: function (item) {
+            return { title: 'Jenis pelatihan di lokasi ini', list: toList(jenisByLokasi[item.name] || {}) };
+          }
+        },
+        {
+          id: 'lembaga', label: 'Lembaga', list: lembagaList, total: total,
+          sub: function (item) {
+            return { title: 'Jenis pelatihan dari lembaga ini', list: toList(jenisByLembaga[item.name] || {}) };
+          }
+        }
+      ];
+    }
+    renderAIGenericExplorer(root, views);
+
+    // ---- year trend ----
+    root.appendChild(aiEl('h3', 'ai-h', 'Tren antartahun'));
+    if (yearKeys.length > 1) {
+      var maxYear = 0;
+      var peakYearVal = yearKeys[0];
+      yearKeys.forEach(function (y) {
+        if (yearsMap[y] > maxYear) { maxYear = yearsMap[y]; peakYearVal = y; }
+      });
+      var yearText = 'Dari ' + yearKeys[0] + ' sampai ' + yearKeys[yearKeys.length - 1] + ', tahun dengan peserta terbanyak adalah ' + peakYearVal + ' (' + fmt(yearsMap[peakYearVal]) + ' ' + unit + ', ' + fmtPct(yearsMap[peakYearVal], total) + '). ' + fmt(multiYearCats) + ' dari ' + fmt(catList.length) + ' kategori muncul di lebih dari satu tahun, jadi sebagian pelatihan bersifat berulang, bukan sekali jalan.';
+      root.appendChild(aiEl('p', 'ai-body', yearText));
+
+      var chart = aiEl('div', 'ai-bars');
+      yearKeys.forEach(function (y) {
+        var row = aiEl('div', 'ai-bar-row');
+        row.title = y + ': ' + fmt(yearsMap[y]) + ' ' + unit + ' dari ' + fmt(yearPrograms[y] || 0) + ' program';
+        row.appendChild(aiEl('span', 'ai-bar-label', y));
+        var track = aiEl('div', 'ai-bar-track');
+        var fill = aiEl('div', 'ai-bar-fill');
+        fill.style.width = maxYear ? Math.max(1, Math.round((yearsMap[y] / maxYear) * 100)) + '%' : '0%';
+        track.appendChild(fill);
+        row.appendChild(track);
+        row.appendChild(aiEl('span', 'ai-bar-val', fmt(yearsMap[y]) + ' \u00b7 ' + fmtPct(yearsMap[y], total)));
+        chart.appendChild(row);
+      });
+      root.appendChild(chart);
+    } else {
+      root.appendChild(aiEl('p', 'ai-body', 'Seluruh ' + fmt(programs) + ' baris berada pada tahun ' + (yearKeys[0] || 'tidak tercatat') + ', sehingga tidak ada tren antartahun yang bisa dibaca. Bagian ini sengaja tidak memaksa membuat grafik: satu titik waktu bukan tren.'));
+    }
+    root.appendChild(aiEl('p', 'ai-caution', 'Angka per tahun adalah jumlah peserta per kelas yang tercatat, bukan jumlah orang unik. Perubahan jumlah bisa berasal dari perubahan penyelenggaraan atau cara pencatatan, bukan hanya dari permintaan pasar.'));
+
+    // ---- matrix ----
+    if (isDasar) {
+      renderAIMatrixSection(
+        root,
+        'Komposisi pelatihan per tahun',
+        'Peserta per pelatihan dan tahun. Warna lebih gelap berarti pelatihan itu lebih besar pada tahun tersebut. Hanya 8 pelatihan teratas yang ditampilkan.',
+        catList.slice(0, 8).map(function (c) { return c.name; }),
+        yearKeys,
+        function (cat, y) { return (catByYear[cat] || {})[y] || 0; },
+        'Sel kosong berarti tidak ada penyelenggaraan yang tercatat pada tahun itu, bisa karena memang tidak ada atau karena data belum lengkap.'
+      );
+    } else if (bidangList.length > 1) {
+      renderAIMatrixSection(
+        root,
+        'Komposisi jenis per bidang',
+        'Peserta per jenis pelatihan dan bidang. Warna lebih gelap berarti porsi lebih besar di bidang tersebut. Hanya 8 jenis teratas yang ditampilkan.',
+        catList.slice(0, 8).map(function (c) { return c.name; }),
+        bidangList.map(function (b) { return b.name; }),
+        function (jenis, b) { return (jenisByBidang[b] || {})[jenis] || 0; },
+        'Bidang dengan peserta besar belum tentu punya jenis yang beragam; cek jumlah jenisnya di eksplorasi peringkat.'
+      );
+    }
+
+
+    // ---- data quality ----
+    root.appendChild(aiEl('h3', 'ai-h', 'Kualitas data & keterbatasan'));
+    var qList = aiEl('ul', 'ai-list');
+    function qItem(label, text) {
+      var li = aiEl('li', 'ai-li');
+      li.appendChild(aiEl('strong', '', label + ': '));
+      li.appendChild(document.createTextNode(text));
+      qList.appendChild(li);
+    }
+    qItem('Bentuk data', 'Setiap baris adalah satu program/kelas dengan jumlah peserta agregat, bukan data per orang. Satu orang bisa muncul di beberapa kelas, jadi total peserta bukan jumlah orang unik.');
+    qItem('Sebaran program', fmt(programs) + ' baris program dengan rata-rata ' + fmt(Math.round(avg)) + ' ' + unit + ' per program. Program terbesar: ' + (biggestProgram ? (biggestProgram[catKey] || '\u2014') + ' (' + fmt(biggestProgram.jumlah) + ' ' + unit + ')' : '\u2014') + '.');
+    qItem('Konsentrasi kategori', 'Tiga kategori teratas memuat ' + fmtPct(top3Share, total) + ' dari total peserta. Angka ini menunjukkan fokus penyelenggaraan, belum tentu fokus permintaan pasar.');
+    if (!isDasar) {
+      qItem('Label tidak konsisten', fmt(lokasiList.length) + ' nilai lokasi dan ' + fmt(lembagaList.length) + ' nilai lembaga, sebagian berupa alamat, sebagian nama tempat, sebagian nama program. ' + fmt(missingFields) + ' baris memiliki minimal satu kolom bidang/lokasi/lembaga kosong.');
+    }
+    qItem('Tanpa data hasil', 'Tidak ada informasi apakah alumni membuka usaha, berapa omzetnya, atau berapa lama bertahan. Karena itu laporan ini mengukur pelatihan yang diberikan, bukan keberhasilan usaha yang dihasilkan.');
+    root.appendChild(qList);
 
     // ---- business opportunities ----
     var h2 = document.createElement('h3');
@@ -861,37 +1642,124 @@
       if (catList[bi].name === 'Barista') { baristaVal = catList[bi].value; break; }
     }
 
-    var opps;
+    var topJenis = catList[0] ? catList[0].name : '\u2014';
+    var topBidang = bidangList[0] ? bidangList[0].name : '\u2014';
+    var topLembaga = lembagaList[0] ? lembagaList[0].name : '\u2014';
+    var yearSpan = yearKeys.length > 1 ? yearKeys[0] + '\u2013' + yearKeys[yearKeys.length - 1] : (yearKeys[0] || '\u2014');
+
+    var groups;
     if (isDasar) {
-      opps = [
-        ['Barista sebagai keahlian paling banyak dilatih', 'Topik Barista mencatat ' + fmt(baristaVal) + ' peserta (' + fmtPct(baristaVal, total || 1) + '). Peluang: kedai kopi skala kecil, jasa barista lepas untuk acara, penyedia biji kopi/sirup, atau konsultasi menu kopi untuk usaha baru.'],
-        ['Foto produk, konten, dan pemasaran digital', 'Fotografi, Konten Kreator, dan Digital Marketing termasuk yang terbesar. Peluang: jasa foto/Video produk untuk UMKM, pengelolaan media sosial UMKM, atau paket konten siap pakai.'],
-        ['Pastry, bakery, dan barbershop', 'Permintaan pelatihan Pastry & Bakery serta Barbershop stabil. Peluang: bakery rumahan, snack box, atau barbershop kecil dengan layanan antar.'],
-        ['Exportir dan desain kemasan', 'Ada pelatihan Exportir dan Desain Produk & Kemasan. Peluang: pendampingan ekspor untuk UMKM, jasa desain kemasan, atau agregator produk agar memenuhi syarat ekspor.'],
-        ['Keterbatasan data', 'Hanya ' + fmt(programs) + ' baris program pada ' + (yearKeys.length ? yearKeys[0] + '\u2013' + yearKeys[yearKeys.length - 1] : 'periode singkat') + '. Angka adalah jumlah peserta per kelas, bukan orang unik, dan tidak menunjukkan usaha yang bertahan.'],
+      groups = [
+        {
+          title: 'Keahlian dengan volume pelatihan terbesar',
+          intro: 'Topik di bawah ini adalah yang paling banyak peserta terlatih pada tampilan ini. Volume pelatihan adalah sinyal pasokan tenaga terampil, belum tentu sinyal permintaan pasar.',
+          items: [
+            ['Barista', 'Mencatat ' + fmt(baristaVal) + ' peserta (' + fmtPct(baristaVal, total || 1) + '). Peluang: kedai kopi kecil, coffee cart untuk acara, barista lepas, atau konsultasi menu untuk usaha yang baru buka.'],
+            ['Fotografi, konten kreator, dan digital marketing', 'Tiga topik pemasaran visual ini termasuk kelompok terbesar. Peluang: jasa foto/video produk untuk UMKM, pengelolaan media sosial, dan paket konten siap unggah.'],
+            ['Pastry, bakery, dan barbershop', 'Topik berbasis keterampilan tangan dengan permintaan stabil. Peluang: bakery rumahan, snack box, layanan kue pesanan, dan barbershop kecil dengan sistem antar.'],
+            ['Exportir dan desain produk & kemasan', 'Menandakan minat pada pasar yang lebih besar. Peluang: pendampingan ekspor, desain kemasan, dan penyiapan dokumen produk untuk UMKM.'],
+          ]
+        },
+        {
+          title: 'Usaha jasa yang bisa langsung dijalankan',
+          items: [
+            ['Coffee cart / barista lepas', 'Modal lebih kecil daripada membuka kafe; cocok untuk menguji lokasi dan menu sebelum menambah investasi tetap.'],
+            ['Studio foto produk mini', 'Banyak UMKM butuh foto untuk marketplace. Satu set alat dan latar bisa melayani beberapa klien per hari.'],
+            ['Bakery rumahan dan snack box', 'Permintaan dari kantor, acara, dan reseller. Kunci utama bukan resep, melainkan konsistensi rasa dan jadwal produksi.'],
+            ['Barbershop kecil', 'Model layanan berulang (potong rambut) lebih mudah diprediksi daripada penjualan produk sekali beli.'],
+          ]
+        },
+        {
+          title: 'Peluang B2B dan rantai pasok',
+          items: [
+            ['Pemasok bahan baku kopi dan pastry', 'Peserta pelatihan barista/pastry menciptakan permintaan bahan baku, kemasan, dan peralatan.'],
+            ['Pelatihan in-house untuk kafe dan UMKM', 'Perusahaan bisa membeli pelatihan ulang bagi karyawan; ini memindahkan peluang dari konsumen individu ke anggaran perusahaan.'],
+            ['Penyaluran tenaga terlatih', 'Menghubungkan alumni dengan kafe, barbershop, atau toko kue yang kekurangan tenaga terampil.'],
+          ]
+        },
+        {
+          title: 'Program lanjutan dan retensi alumni',
+          intro: fmt(multiYearCats) + ' dari ' + fmt(catList.length) + ' topik muncul di lebih dari satu tahun, menandakan pelatihan berulang.',
+          items: [
+            ['Kelas praktik lanjutan', 'Peserta dasar bisa ditingkatkan ke level menengah (mis. barista lanjutan, pastry artisan) sehingga nilai jualnya naik.'],
+            ['Komunitas alumni per topik', 'Retensi peserta lebih murah daripada mencari peserta baru, dan komunitas membuka aliran rujukan kerja.'],
+            ['Sertifikasi dan portofolio', 'Sertifikat dan portofolio karya membuat alumni lebih mudah diterima kerja atau dipercaya klien.'],
+          ]
+        },
+        {
+          title: 'Cara menguji sebelum eksekusi',
+          items: [
+            ['Validasi permintaan', 'Wawancarai 10\u201315 alumni atau calon pelanggan di 1\u20132 kecamatan sebelum menyewa tempat atau membeli alat.'],
+            ['Ukur kompetisi', 'Hitung jumlah usaha sejenis dalam radius layanan; dataset ini tidak memuat pesaing secara langsung.'],
+            ['Batas data', 'Hanya ' + fmt(programs) + ' baris program pada ' + yearSpan + '. Angka adalah peserta per kelas, bukan orang unik, dan tanpa data hasil usaha.'],
+          ]
+        },
       ];
     } else {
-      opps = [
-        ['Menjahit dan membatik sebagai basis produksi', 'Menjahit dan Membatik termasuk jenis dengan peserta terbanyak. Peluang: konveksi kecil, jasa jahit/permak, atau produk batik dan kerajinan untuk pasar lokal dan souvenir.'],
-        ['Tata rias, catering, dan pastry', 'Tata Rias Pengantin, Catering, dan Pastry menonjol. Peluang: jasa MUA dan paket pernikahan, katering rumahan, serta snack box untuk acara kantor.'],
-        ['Layanan sertifikasi dan pelatihan lanjutan', 'Adanya program Uji Kompetensi menunjukkan kebutuhan sertifikasi. Peluang: lembaga pelatihan lanjutan, kelas praktik, atau pendampingan sertifikasi bagi lulusan.'],
-        ['Kemitraan dengan lembaga pelatihan', 'Lembaga mitra terbesar: ' + (toList(lembagaMap)[0] ? toList(lembagaMap)[0].name : '\u2014') + '. Peluang: kolaborasi kurikulum, penyaluran kerja, atau program lanjutan bersama lembaga dan dunia usaha.'],
-        ['Keterbatasan data', 'Seluruh ' + fmt(programs) + ' baris berada pada satu tahun (' + (yearKeys.length ? yearKeys[0] : 'tidak tercatat') + '), sehingga tidak bisa dipakai untuk membaca tren. Angka juga agregat peserta, bukan individu.'],
+      groups = [
+        {
+          title: 'Keahlian dengan volume peserta terbesar',
+          intro: 'Jenis pelatihan di bawah ini menyerap peserta paling banyak. Fokus pada keahlian yang sudah teruji diminati, bukan pada ide yang belum ada pelatihnya.',
+          items: [
+            ['Menjahit dan membatik', 'Menjahit mencatat ' + fmt(catList[0] ? catList[0].value : 0) + ' peserta. Peluang: konveksi kecil, jasa jahit/permak, dan produk batik atau kerajinan untuk pasar lokal serta souvenir.'],
+            ['Tata rias pengantin', 'Termasuk jenis terbesar. Peluang: jasa MUA, paket rias pernikahan, dan layanan rias untuk acara kantor atau wisuda.'],
+            ['Catering dan pastry', 'Permintaan makan untuk acara. Peluang: katering rumahan, snack box, dan pesanan kue untuk rapat atau syukuran.'],
+            ['Uji kompetensi', 'Menandakan kebutuhan pengakuan keahlian. Peluang: kelas persiapan uji kompetensi, pendampingan portofolio, dan sertifikasi lanjutan.'],
+          ]
+        },
+        {
+          title: 'Usaha rumahan yang bisa dimulai kecil',
+          items: [
+            ['Konveksi dan jasa jahit', 'Mulai dari pesanan satuan/permak, lalu naik ke produksi kecil bila sudah punya pola kerja tetap.'],
+            ['Jasa MUA dan paket pernikahan', 'Bermitra dengan fotografer, dekorasi, dan catering untuk menawarkan paket gabungan, bukan jasa tunggal.'],
+            ['Katering rumahan dan snack box', 'Targetkan pesanan rutin kantor/sekolah agar pendapatan lebih stabil daripada pesanan musiman.'],
+            ['Produk batik dan kerajinan', 'Peluang di souvenir khas Bandung, oleh-oleh, dan aksesori; butuh desain yang konsisten dan kemasan rapi.'],
+          ]
+        },
+        {
+          title: 'Pasar, distribusi, dan kemitraan',
+          items: [
+            ['Jaringan vendor acara', 'Banyak usaha ini bergerak di acara (pernikahan, kantor). Kemitraan lintas jasa lebih kuat daripada bersaing sendiri.'],
+            ['Titip jual dan reseller', 'Titik jual di toko/salon dan reseller memperluas jangkauan tanpa membuka tempat sendiri.'],
+            ['Kemitraan lembaga pelatihan', 'Lembaga mitra terbesar: ' + topLembaga + '. Peluang: kolaborasi kurikulum, penyaluran kerja, dan program lanjutan bersama.'],
+            ['Bidang kewirausahaan sebagai pintu masuk', 'Bidang ' + topBidang + ' mencatat ' + fmtPct(bidangList[0] ? bidangList[0].value : 0, total) + ' peserta; pendampingan pasca pelatihan (pembukuan, pemasaran, permodalan) relevan untuk kelompok ini.'],
+          ]
+        },
+        {
+          title: 'Lokasi, logistik, dan layanan pendukung',
+          items: [
+            ['Pelatihan berpindah (mobile)', 'Ada ' + fmt(lokasiList.length) + ' lokasi berbeda. Penyedia alat, bahan, dan logistik pelatihan keliling punya pasar yang tersebar.'],
+            ['Kemitraan tempat', 'Beberapa lokasi berupa alamat dan tempat pelatihan; kerja sama venue bisa menurunkan biaya penyelenggaraan.'],
+            ['Distribusi bahan baku', 'Kebutuhan kain, benang, bahan rias, dan bahan kue meningkat seiring jumlah kelas; ini peluang pemasok lokal.'],
+          ]
+        },
+        {
+          title: 'Pendampingan, pembiayaan, dan retensi',
+          items: [
+            ['Pendampingan pasca pelatihan', 'Momentum paling berharga ada setelah kelas selesai: pendampingan usaha 3\u20136 bulan, pendampingan izin, dan akses pasar.'],
+            ['Pembiayaan mikro', 'Alumni yang sudah punya keterampilan lebih siap menerima pinjaman kecil, tetapi perlu pendampingan arus kas.'],
+            ['Komunitas alumni', 'Jaringan alumni per jenis pelatihan membantu rujukan pesanan dan kerja sama produksi.'],
+          ]
+        },
+        {
+          title: 'Cara menguji sebelum eksekusi',
+          items: [
+            ['Validasi permintaan', 'Dataset ini potret satu tahun (' + (yearKeys[0] || 'tidak tercatat') + ') tanpa data hasil. Cek harga pasar dan jumlah pesaing nyata di lapangan.'],
+            ['Batas data', fmt(programs) + ' baris program dengan jumlah peserta agregat; tidak ada info pendapatan, tenaga kerja, atau usaha yang bertahan.'],
+            ['Prioritas uji', 'Pilih satu keahlian (' + topJenis + ') dan satu lokasi, jalankan uji penjualan 2\u20134 minggu sebelum menambah kapasitas.'],
+          ]
+        },
       ];
     }
 
-    var oppList = document.createElement('ul');
-    oppList.className = 'ai-list';
-    opps.forEach(function (item) {
-      var li = document.createElement('li');
-      li.className = 'ai-li';
-      var strong = document.createElement('strong');
-      strong.textContent = item[0] + ': ';
-      li.appendChild(strong);
-      li.appendChild(document.createTextNode(item[1]));
-      oppList.appendChild(li);
-    });
-    root.appendChild(oppList);
+    renderAIOpportunityGroups(root, groups);
+
+    var det = document.createElement('details');
+    det.className = 'ai-details';
+    det.appendChild(aiEl('summary', '', 'Cara angka ini dihitung dan batasannya'));
+    det.appendChild(aiEl('p', 'ai-body', 'Semua angka memakai baris yang lolos filter dashboard. Jumlah peserta adalah penjumlahan kolom jumlah pada setiap baris program. Peringkat kategori, bidang, lokasi, dan lembaga dihitung dari peserta, bukan dari jumlah kelas. Eksplorasi peringkat dan tabel komposisi memakai data yang sama. Tahun mengikuti kolom tahun pada data; jika hanya ada satu tahun, grafik tren tidak dibuat.'));
+    det.appendChild(aiEl('p', 'ai-body', 'Batasannya: data agregat per program, bukan per orang; tidak ada ID peserta sehingga peserta yang mengikuti beberapa kelas terhitung berulang; tidak ada data hasil usaha, omzet, atau status usaha; label lokasi dan lembaga tidak seragam; dan dataset masyarakat hanya mencakup satu tahun. Gunakan report ini sebagai peta pertanyaan, bukan bukti permintaan pasar.'));
+    root.appendChild(det);
 
     var closing = document.createElement('p');
     closing.className = 'ai-closing';
