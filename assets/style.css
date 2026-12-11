@@ -1049,11 +1049,15 @@ main {
   right: 0;
 }
 
-.trend-panel input {
+.trend-panel input[type="search"] {
   width: 100%;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.45rem;
   padding: 0.36rem 0.55rem;
   font-size: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .dropdown-actions {
@@ -1090,8 +1094,25 @@ main {
 }
 
 .column-option input {
+  width: auto;
+  flex: none;
   accent-color: var(--accent);
   margin: 0;
+  padding: 0;
+}
+
+.column-option > span:not(.trend-option-count) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trend-list-note {
+  padding: 0.35rem 0.35rem 0.15rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
 }
 
 .trend-option-count {

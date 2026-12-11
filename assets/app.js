@@ -116,6 +116,7 @@
     sortDir: 1,
     page: 1,
     perPage: 50,
+    dirtyTabs: { overview: false, map: false, table: false },
     mapState: 'idle',
     map: null,
     coordsMap: {}
@@ -153,6 +154,11 @@
     if (pct > 0 && pct < 0.1) return '<0,1%';
     return pct.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
   }
+
+  var collatorId = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('id') : null;
+  var collatorIdNum = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('id', { numeric: true, sensitivity: 'base' }) : null;
+  function cmpId(a, b) { return collatorId ? collatorId.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0); }
+  function cmpIdNum(a, b) { return collatorIdNum ? collatorIdNum.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0); }
 
   function schema() {
     return DATASET_SCHEMAS[state.datasetId];
@@ -264,6 +270,8 @@
         tahun: tahun,
         isDup: isDup,
         isCrossYearDup: isCrossYearDup,
+        _ownerKey: owner ? (kecName + '|' + owner.toLowerCase()) : '',
+        _kelKey: kelName ? (kecName + '|' + kelName) : '',
         _search: (kecName + ' ' + kelName + ' ' + owner + ' ' + jenisName + ' ' + sektorName + ' ' + tahun + ' ' + rowId).toLowerCase()
       };
     }
@@ -384,7 +392,7 @@
       out.push(v);
     }
     return out.sort(function (a, b) {
-      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+      return cmpIdNum(a, b);
     });
   }
 
@@ -521,6 +529,19 @@
     return true;
   }
 
+  function renderTabContent(tabName) {
+    if (tabName === 'overview') {
+      renderOverviewCharts();
+    } else if (tabName === 'map') {
+      renderWilayahList();
+      updateMapIfReady();
+    } else if (tabName === 'table') {
+      renderTableStructure();
+      applyColumnFilters();
+    }
+    state.dirtyTabs[tabName] = false;
+  }
+
   function applyFilter() {
     var out = [];
     for (var i = 0; i < state.rows.length; i++) {
@@ -530,11 +551,20 @@
 
     renderActiveFilterChips();
     renderSummary();
-    renderOverviewCharts();
-    renderWilayahList();
-    updateMapIfReady();
-    renderTableStructure();
-    applyColumnFilters();
+
+    state.dirtyTabs.overview = true;
+    state.dirtyTabs.map = true;
+    state.dirtyTabs.table = true;
+
+    if (state.tab !== 'table') {
+      var hasColFilter = Object.keys(state.colFilters).some(function (k) { return Boolean(state.colFilters[k]); });
+      if (!hasColFilter) {
+        state.tableFiltered = out;
+        $('tabTableCount').textContent = fmtCompact(out.length);
+      }
+    }
+
+    renderTabContent(state.tab);
     writeUrlState();
   }
 
@@ -550,15 +580,15 @@
       var baseTotal = state.meta.totalRaw;
       if (state.filters.dedupe) baseTotal -= state.meta.exactDuplicates;
       if (state.filters.dedupeCrossYear) baseTotal -= (state.meta.crossYearDuplicates || 0);
-      var owners = {};
-      var kecs = {};
-      var kels = {};
+      var owners = new Set();
+      var kecs = new Set();
+      var kels = new Set();
       var sectors = {};
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i];
-        if (r.nama_pengusaha) owners[r.kecamatan + '|' + r.nama_pengusaha.toLowerCase()] = true;
-        kecs[r.kecamatan] = true;
-        if (r.kelurahan) kels[r.kecamatan + '|' + r.kelurahan] = true;
+        if (r._ownerKey) owners.add(r._ownerKey);
+        kecs.add(r.kecamatan);
+        if (r._kelKey) kels.add(r._kelKey);
         sectors[r.sektor] = (sectors[r.sektor] || 0) + 1;
       }
       var topSector = '\u2014';
@@ -582,7 +612,7 @@
         },
         {
           label: 'Pengusaha Unik',
-          value: fmt(Object.keys(owners).length),
+          value: fmt(owners.size),
           hint: 'nama unik per kecamatan'
         },
         {
@@ -593,11 +623,11 @@
         {
           label: state.filters.kecamatan ? 'Kelurahan Tercatat' : 'Cakupan Wilayah',
           value: state.filters.kecamatan
-            ? fmt(Object.keys(kels).length)
-            : Object.keys(kecs).length + ' Kec',
+            ? fmt(kels.size)
+            : kecs.size + ' Kec',
           hint: state.filters.kecamatan
             ? 'di Kec. ' + state.filters.kecamatan
-            : fmt(Object.keys(kels).length) + ' kelurahan aktif'
+            : fmt(kels.size) + ' kelurahan aktif'
         }
       ];
     } else {
@@ -755,17 +785,36 @@
       ? 'Catatan per Tahun'
       : 'Total ' + state.pelatihanInfo.metricLabel + ' per Tahun';
 
-    // Always compute year totals ignoring the year filter itself so user can click/compare years!
-    var baseRows = [];
-    for (var i = 0; i < state.rows.length; i++) {
-      if (matchesFilters(state.rows[i], true)) baseRows.push(state.rows[i]);
-    }
+    var narrow = isNarrow();
+    var yearSig = [
+      state.datasetId,
+      state.filters.dedupe ? 1 : 0,
+      state.filters.dedupeCrossYear ? 1 : 0,
+      state.filters.kecamatan,
+      state.filters.kelurahan,
+      state.filters.sektor,
+      state.filters.search,
+      narrow ? 1 : 0
+    ].join('|');
 
+    if (state.lastYearSig === yearSig && host.querySelector('.chart-bar')) {
+      var activeYr = state.filters.tahun;
+      host.querySelectorAll('.chart-bar').forEach(function (bar) {
+        var match = activeYr && bar.dataset.year === activeYr;
+        bar.classList.toggle('is-selected', Boolean(match));
+        bar.classList.toggle('is-dim', Boolean(activeYr && !match));
+      });
+      return;
+    }
+    state.lastYearSig = yearSig;
+
+    // Always compute year totals ignoring the year filter itself so user can click/compare years!
     var buckets = {};
-    baseRows.forEach(function (r) {
-      if (!r.tahun) return;
+    for (var i = 0; i < state.rows.length; i++) {
+      var r = state.rows[i];
+      if (!r.tahun || !matchesFilters(r, true)) continue;
       buckets[r.tahun] = (buckets[r.tahun] || 0) + rowWeight(r);
-    });
+    }
 
     var items = Object.keys(buckets).sort(function (a, b) {
       return Number(a) - Number(b);
@@ -782,7 +831,6 @@
     var totalAll = items.reduce(function (acc, it) { return acc + it.value; }, 0);
     sub.textContent = items.length + ' tahun \u00b7 total ' + fmt(totalAll) + ' ' + unit;
 
-    var narrow = isNarrow();
     var W = narrow ? 360 : 580;
     var H = narrow ? 220 : 250;
     var padL = narrow ? 42 : 48;
@@ -828,6 +876,7 @@
         height: Math.max(barH, 2),
         rx: Math.min(4, barW / 2),
         class: cls,
+        'data-year': item.year,
         tabindex: '0',
         role: 'button',
         'aria-label': 'Tahun ' + item.year + ': ' + fmt(item.value) + ' ' + unit
@@ -1070,7 +1119,7 @@
     var list = Object.keys(counts).map(function (k) {
       return { label: k, value: counts[k] };
     }).sort(function (a, b) {
-      return b.value - a.value || a.label.localeCompare(b.label, 'id');
+      return b.value - a.value || cmpId(a.label, b.label);
     });
 
     if (!list.length) {
@@ -1214,26 +1263,46 @@
     var host = $('kecamatanChart');
     var sub = $('kecamatanChartSub');
 
+    var kecSig = [
+      state.datasetId,
+      state.filters.dedupe ? 1 : 0,
+      state.filters.dedupeCrossYear ? 1 : 0,
+      state.filters.sektor,
+      state.filters.tahun,
+      state.filters.search,
+      state.kecSort
+    ].join('|');
+
+    if (state.lastKecSig === kecSig && host.querySelector('.kbar')) {
+      host.querySelectorAll('.kbar').forEach(function (btn) {
+        btn.classList.toggle('is-active', state.filters.kecamatan === btn.dataset.kec);
+      });
+      return;
+    }
+    state.lastKecSig = kecSig;
+
     // Compute counts across all kecamatan ignoring current kecamatan filter so user can switch smoothly
     var counts = {};
     var total = 0;
-    state.rows.forEach(function (r) {
-      if (isRowHiddenByDedupe(r)) return;
-      if (state.filters.sektor && r.sektor !== state.filters.sektor) return;
-      if (state.filters.tahun && r.tahun !== state.filters.tahun) return;
-      if (state.filters.search && r._search.indexOf(state.filters.search.toLowerCase()) === -1) return;
+    var searchQ = state.filters.search ? state.filters.search.toLowerCase() : '';
+    for (var i = 0; i < state.rows.length; i++) {
+      var r = state.rows[i];
+      if (isRowHiddenByDedupe(r)) continue;
+      if (state.filters.sektor && r.sektor !== state.filters.sektor) continue;
+      if (state.filters.tahun && r.tahun !== state.filters.tahun) continue;
+      if (searchQ && r._search.indexOf(searchQ) === -1) continue;
       counts[r.kecamatan] = (counts[r.kecamatan] || 0) + 1;
       total++;
-    });
+    }
 
     var items = state.sources.map(function (src) {
       return { label: src.label, value: counts[src.label] || 0 };
     });
 
     if (state.kecSort === 'alpha') {
-      items.sort(function (a, b) { return a.label.localeCompare(b.label, 'id'); });
+      items.sort(function (a, b) { return cmpId(a.label, b.label); });
     } else {
-      items.sort(function (a, b) { return b.value - a.value || a.label.localeCompare(b.label, 'id'); });
+      items.sort(function (a, b) { return b.value - a.value || cmpId(a.label, b.label); });
     }
 
     sub.textContent = '26 kecamatan \u00b7 ' + fmt(total) + ' catatan';
@@ -1243,6 +1312,7 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'kbar';
+      btn.dataset.kec = item.label;
       if (state.filters.kecamatan === item.label) btn.classList.add('is-active');
 
       var rank = document.createElement('span');
@@ -1306,7 +1376,7 @@
     state.trendOptions = Object.keys(counts).map(function (k) {
       return { label: k, count: counts[k] };
     }).sort(function (a, b) {
-      return b.count - a.count || a.label.localeCompare(b.label, 'id');
+      return b.count - a.count || cmpId(a.label, b.label);
     });
     state.trendSelection = state.trendOptions.slice(0, 5).map(function (o) { return o.label; });
     $('trendCount').textContent = String(state.trendSelection.length);
@@ -1315,15 +1385,28 @@
   function renderTrendList() {
     var list = $('trendList');
     var q = $('trendSearch').value.trim().toLowerCase();
-    var frag = document.createDocumentFragment();
+    var selectedSet = new Set(state.trendSelection);
+    var matched = [];
+    var selectedMatched = [];
 
-    state.trendOptions.forEach(function (opt) {
-      if (q && opt.label.toLowerCase().indexOf(q) === -1) return;
+    for (var i = 0; i < state.trendOptions.length; i++) {
+      var opt = state.trendOptions[i];
+      if (q && opt.label.toLowerCase().indexOf(q) === -1) continue;
+      if (selectedSet.has(opt.label)) selectedMatched.push(opt);
+      else matched.push(opt);
+    }
+
+    var totalMatched = selectedMatched.length + matched.length;
+    var limit = 60;
+    var visible = selectedMatched.concat(matched).slice(0, limit);
+
+    var frag = document.createDocumentFragment();
+    visible.forEach(function (opt) {
       var label = document.createElement('label');
       label.className = 'column-option';
       var cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = state.trendSelection.indexOf(opt.label) !== -1;
+      cb.checked = selectedSet.has(opt.label);
       cb.addEventListener('change', function () {
         var pos = state.trendSelection.indexOf(opt.label);
         if (cb.checked && pos === -1) state.trendSelection.push(opt.label);
@@ -1333,6 +1416,7 @@
       });
       var txt = document.createElement('span');
       txt.textContent = opt.label;
+      txt.title = opt.label;
       var cnt = document.createElement('span');
       cnt.className = 'trend-option-count';
       cnt.textContent = fmt(opt.count);
@@ -1343,11 +1427,18 @@
     });
 
     list.textContent = '';
-    if (!frag.childNodes.length) {
+    if (!visible.length) {
       clearChartHost(list, 'Tidak ada kategori yang cocok.');
       return;
     }
     list.appendChild(frag);
+
+    if (totalMatched > limit) {
+      var note = document.createElement('div');
+      note.className = 'trend-list-note';
+      note.textContent = 'Menampilkan ' + limit + ' dari ' + fmt(totalMatched) + ' \u2014 ketik untuk cari lebih spesifik';
+      list.appendChild(note);
+    }
   }
 
   function renderTrendChart() {
@@ -1601,6 +1692,10 @@
       panelEl.hidden = !active;
     });
 
+    if (state.dirtyTabs[tabName] && state.rows.length) {
+      renderTabContent(tabName);
+    }
+
     if (tabName === 'map' && !skipMapInit && schema().hasMap) {
       ensureMapLoaded();
       if (state.map && state.mapState === 'ready') {
@@ -1643,7 +1738,7 @@
         counts[k] = (counts[k] || 0) + 1;
       });
       var items = Object.keys(counts).sort(function (a, b) {
-        return counts[b] - counts[a] || a.localeCompare(b, 'id');
+        return counts[b] - counts[a] || cmpId(a, b);
       }).filter(function (k) {
         return !q || k.toLowerCase().indexOf(q) !== -1;
       });
@@ -1683,7 +1778,7 @@
       var kecItems = state.sources.map(function (s) {
         return { label: s.label, count: kecCounts[s.label] || 0, hasKel: s.hasKelurahan };
       }).sort(function (a, b) {
-        return b.count - a.count || a.label.localeCompare(b.label, 'id');
+        return b.count - a.count || cmpId(a.label, b.label);
       }).filter(function (it) {
         return !q || it.label.toLowerCase().indexOf(q) !== -1;
       });
@@ -2139,7 +2234,7 @@
       if (!va) return 1;
       if (!vb) return -1;
       if (isNum) return (Number(va) - Number(vb)) * dir;
-      return String(va).localeCompare(String(vb), 'id', { numeric: true, sensitivity: 'base' }) * dir;
+      return cmpIdNum(String(va), String(vb)) * dir;
     });
   }
 
@@ -2161,7 +2256,7 @@
       }
     }
     values.sort(function (a, b) {
-      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+      return cmpIdNum(a, b);
     });
     return { values: values, hasEmpty: hasEmpty, counts: counts };
   }
@@ -2711,9 +2806,11 @@
       });
     });
 
+    var catSearchTimer = null;
     $('categorySearch').addEventListener('input', function () {
       state.categorySearch = $('categorySearch').value;
-      renderCategoryChart();
+      clearTimeout(catSearchTimer);
+      catSearchTimer = setTimeout(renderCategoryChart, 140);
     });
 
     document.querySelectorAll('[data-kec-sort]').forEach(function (btn) {
@@ -2742,7 +2839,11 @@
       $('trendSearch').focus();
     });
 
-    $('trendSearch').addEventListener('input', renderTrendList);
+    var trendSearchTimer = null;
+    $('trendSearch').addEventListener('input', function () {
+      clearTimeout(trendSearchTimer);
+      trendSearchTimer = setTimeout(renderTrendList, 140);
+    });
     $('trendTop').addEventListener('click', function () {
       state.trendSelection = state.trendOptions.slice(0, 5).map(function (o) { return o.label; });
       $('trendCount').textContent = String(state.trendSelection.length);
