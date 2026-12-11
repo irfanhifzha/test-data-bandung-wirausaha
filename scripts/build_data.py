@@ -167,6 +167,7 @@ def build_wirausaha():
     total_raw = 0
     exact_dups = 0
     years_set = set()
+    best_year_by_entity = {}
 
     for kec_idx, (kec_label, rel_path) in enumerate(KECAMATAN_FILES):
         kec_list.append(kec_label)
@@ -228,6 +229,12 @@ def build_wirausaha():
             if owner:
                 unique_owners.add((kec_idx, owner.lower()))
 
+            entity_key = (kec_idx, kel_map[kel], owner.lower(), jenis.lower())
+            if not is_dup and tahun > 0:
+                prev_best = best_year_by_entity.get(entity_key)
+                if prev_best is None or tahun < prev_best:
+                    best_year_by_entity[entity_key] = tahun
+
             rows.append([
                 kec_idx,
                 kel_map[kel],
@@ -236,6 +243,7 @@ def build_wirausaha():
                 sektor_map[sektor],
                 tahun,
                 is_dup,
+                0,
             ])
 
         sources.append({
@@ -248,11 +256,29 @@ def build_wirausaha():
             "hasKelurahan": has_kelurahan,
         })
 
+    cross_year_dups = 0
+    seen_canonical_entity = set()
+    for row in rows:
+        if row[6] == 1:
+            continue
+        entity_key = (row[0], row[1], row[2].lower(), jenis_list[row[3]].lower())
+        best_year = best_year_by_entity.get(entity_key)
+        if best_year is not None and row[5] != best_year:
+            row[7] = 1
+            cross_year_dups += 1
+        elif entity_key in seen_canonical_entity:
+            row[7] = 1
+            cross_year_dups += 1
+        else:
+            seen_canonical_entity.add(entity_key)
+
     return {
         "meta": {
             "totalRaw": total_raw,
             "exactDuplicates": exact_dups,
+            "crossYearDuplicates": cross_year_dups,
             "uniqueRows": total_raw - exact_dups,
+            "uniqueAcrossYears": total_raw - exact_dups - cross_year_dups,
             "uniqueEntrepreneurs": len(unique_owners),
             "kecamatanCount": len(kec_list),
             "kelurahanCount": len(kel_list) - 1,

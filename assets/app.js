@@ -93,7 +93,8 @@
       kelurahan: '',
       sektor: '',
       tahun: '',
-      dedupe: true
+      dedupe: true,
+      dedupeCrossYear: true
     },
     categoryMode: 'sektor',
     categorySearch: '',
@@ -191,6 +192,7 @@
     state.filters.tahun = params.get('th') || '';
     state.filters.search = params.get('q') || '';
     state.filters.dedupe = params.get('raw') !== '1';
+    state.filters.dedupeCrossYear = params.get('xyear') !== '0';
   }
 
   function writeUrlState() {
@@ -204,6 +206,7 @@
     if (state.filters.tahun) params.set('th', state.filters.tahun);
     if (state.filters.search) params.set('q', state.filters.search);
     if (!state.filters.dedupe) params.set('raw', '1');
+    if (!state.filters.dedupeCrossYear) params.set('xyear', '0');
 
     var qs = params.toString();
     var target = window.location.pathname + (qs ? '?' + qs : '');
@@ -235,6 +238,7 @@
       var sektorName = sektor[r[4]];
       var tahun = r[5] ? String(r[5]) : '';
       var isDup = r[6] === 1;
+      var isCrossYearDup = r[7] === 1;
       decoded[i] = {
         kecamatan: kecName,
         kelurahan: kelName,
@@ -243,6 +247,7 @@
         sektor: sektorName,
         tahun: tahun,
         isDup: isDup,
+        isCrossYearDup: isCrossYearDup,
         _search: (kecName + ' ' + kelName + ' ' + owner + ' ' + jenisName + ' ' + sektorName + ' ' + tahun).toLowerCase()
       };
     }
@@ -265,6 +270,7 @@
       var copy = Object.assign({}, r);
       copy.tahun = r.tahun ? String(r.tahun) : '';
       copy.isDup = false;
+      copy.isCrossYearDup = false;
       copy._search = Object.keys(copy).map(function (k) { return copy[k]; }).join(' ').toLowerCase();
       return copy;
     });
@@ -401,12 +407,14 @@
     $('kelurahanField').hidden = !isWira;
     $('sektorField').hidden = !isWira;
     $('dedupeWrap').hidden = !isWira;
+    $('dedupeCrossYearWrap').hidden = !isWira;
 
     if (isWira) {
       fillSelect($('kecamatanFilter'), 'Semua kecamatan (26)', uniqueValues(state.rows, 'kecamatan'));
       populateKelurahanSelect();
       fillSelect($('sektorFilter'), 'Semua sektor', uniqueValues(state.rows, 'sektor'));
       $('dedupeBadge').textContent = fmt(state.meta.exactDuplicates);
+      $('dedupeCrossYearBadge').textContent = fmt(state.meta.crossYearDuplicates || 0);
     }
 
     var years = uniqueValues(state.rows, 'tahun');
@@ -422,6 +430,7 @@
       populateKelurahanSelect();
       $('sektorFilter').value = state.filters.sektor;
       $('dedupeToggle').checked = state.filters.dedupe;
+      $('dedupeCrossYearToggle').checked = state.filters.dedupeCrossYear;
     }
     $('yearFilter').value = state.filters.tahun;
   }
@@ -476,8 +485,15 @@
     });
   }
 
+  function isRowHiddenByDedupe(row) {
+    if (state.datasetId !== 'wirausaha') return false;
+    if (state.filters.dedupe && row.isDup) return true;
+    if (state.filters.dedupeCrossYear && row.isCrossYearDup) return true;
+    return false;
+  }
+
   function matchesFilters(row, ignoreYear) {
-    if (state.datasetId === 'wirausaha' && state.filters.dedupe && row.isDup) return false;
+    if (isRowHiddenByDedupe(row)) return false;
     if (state.filters.kecamatan && row.kecamatan !== state.filters.kecamatan) return false;
     if (state.filters.kelurahan && row.kelurahan !== state.filters.kelurahan) return false;
     if (state.filters.sektor && row.sektor !== state.filters.sektor) return false;
@@ -515,7 +531,9 @@
     var cards = [];
 
     if (state.datasetId === 'wirausaha') {
-      var baseTotal = state.filters.dedupe ? state.meta.uniqueRows : state.meta.totalRaw;
+      var baseTotal = state.meta.totalRaw;
+      if (state.filters.dedupe) baseTotal -= state.meta.exactDuplicates;
+      if (state.filters.dedupeCrossYear) baseTotal -= (state.meta.crossYearDuplicates || 0);
       var owners = {};
       var kecs = {};
       var kels = {};
@@ -541,7 +559,9 @@
           label: 'Total Catatan',
           value: fmt(rows.length),
           hint: rows.length === baseTotal
-            ? (state.filters.dedupe ? state.meta.exactDuplicates + ' duplikat dibersihkan' : 'termasuk duplikat mentah')
+            ? (state.filters.dedupeCrossYear
+                ? fmt((state.filters.dedupe ? state.meta.exactDuplicates : 0) + (state.meta.crossYearDuplicates || 0)) + ' duplikat & ulangan tahun dibersihkan'
+                : (state.filters.dedupe ? state.meta.exactDuplicates + ' duplikat dibersihkan' : 'termasuk duplikat mentah'))
             : fmtPct(rows.length, baseTotal) + ' dari total data'
         },
         {
@@ -982,7 +1002,7 @@
     var counts = {};
     var total = 0;
     state.rows.forEach(function (r) {
-      if (state.filters.dedupe && r.isDup) return;
+      if (isRowHiddenByDedupe(r)) return;
       if (state.filters.sektor && r.sektor !== state.filters.sektor) return;
       if (state.filters.tahun && r.tahun !== state.filters.tahun) return;
       if (state.filters.search && r._search.indexOf(state.filters.search.toLowerCase()) === -1) return;
@@ -1063,7 +1083,7 @@
     var key = isWira ? 'jenis_usaha' : schema().categoryKey;
     var counts = {};
     state.rows.forEach(function (r) {
-      if (isWira && state.filters.dedupe && r.isDup) return;
+      if (isRowHiddenByDedupe(r)) return;
       var k = norm(r[key]);
       if (!k) return;
       counts[k] = (counts[k] || 0) + rowWeight(r);
@@ -1500,7 +1520,7 @@
   function mapPoints() {
     var counts = {};
     state.rows.forEach(function (r) {
-      if (state.filters.dedupe && r.isDup) return;
+      if (isRowHiddenByDedupe(r)) return;
       if (state.filters.sektor && r.sektor !== state.filters.sektor) return;
       if (state.filters.tahun && r.tahun !== state.filters.tahun) return;
       if (state.filters.search && r._search.indexOf(state.filters.search.toLowerCase()) === -1) return;
@@ -2139,10 +2159,10 @@
           } else {
             var display = col.key === 'jumlah' ? fmt(val) : (val || '\u2014');
             td.textContent = display;
-            if (col.key === 'nama_pengusaha' && row.isDup) {
+            if (col.key === 'nama_pengusaha' && (row.isDup || row.isCrossYearDup)) {
               var dup = document.createElement('span');
               dup.className = 'dup-badge';
-              dup.textContent = 'Duplikat';
+              dup.textContent = row.isDup ? 'Duplikat' : 'Duplikat thn';
               td.appendChild(dup);
             }
             if (String(display).length > 32) td.title = display;
@@ -2176,10 +2196,10 @@
         } else {
           title.textContent = row.jenis;
         }
-        if (row.isDup) {
+        if (row.isDup || row.isCrossYearDup) {
           var dupTag = document.createElement('span');
           dupTag.className = 'dup-badge';
-          dupTag.textContent = 'Duplikat';
+          dupTag.textContent = row.isDup ? 'Duplikat' : 'Duplikat thn';
           title.appendChild(dupTag);
         }
 
@@ -2281,6 +2301,7 @@
         '<ul>' +
         '<li><strong>' + fmt(meta.totalRaw) + ' baris mentah</strong> dari 26 berkas CSV kecamatan digabung menjadi satu berkas terkompilasi agar pemuatan jauh lebih cepat dan kolom kode administratif yang berulang diringkas.</li>' +
         '<li><strong>' + fmt(meta.exactDuplicates) + ' baris duplikat identik</strong> (kecamatan, kelurahan, nama pengusaha, jenis usaha, dan tahun yang sama) terdeteksi dan disembunyikan secara default.</li>' +
+        '<li><strong>' + fmt(meta.crossYearDuplicates || 0) + ' baris berulang lintas tahun</strong> (kecamatan, kelurahan, nama pengusaha, dan jenis usaha yang sama pada tahun berbeda) dapat disembunyikan melalui filter <em>Unik lintas tahun</em> dengan mempertahankan tahun paling awal.</li>' +
         '<li><strong>1 berkas salinan identik</strong> (<code>sub/csv/wirausaha_baru_di_kecamatan_antapani_kota_bandung_2.csv</code>) tidak lagi ditampilkan ganda pada pemilih dataset.</li>' +
         '<li><strong>10 variasi ejaan kelurahan</strong> (mis. <em>DUNGUSCARIANG</em> &rarr; <em>Dungus Cariang</em>) serta penulisan jenis usaha diseragamkan ke 7 sektor usaha.</li>' +
         '<li><strong>3 kecamatan tanpa kolom kelurahan</strong> pada berkas sumber asli: ' + meta.missingKelurahanKecamatan.join(', ') + '.</li>' +
@@ -2422,6 +2443,12 @@
 
     $('dedupeToggle').addEventListener('change', function () {
       state.filters.dedupe = $('dedupeToggle').checked;
+      populateTrendOptions();
+      applyFilter();
+    });
+
+    $('dedupeCrossYearToggle').addEventListener('change', function () {
+      state.filters.dedupeCrossYear = $('dedupeCrossYearToggle').checked;
       populateTrendOptions();
       applyFilter();
     });
